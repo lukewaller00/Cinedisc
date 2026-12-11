@@ -1,0 +1,23 @@
+*.iml
+.gradle/
+.kotlin/
+/.idea/
+.DS_Store
+/build/
+/app/build/
+/captures
+.externalNativeBuild
+.cxx
+
+# Local secrets, signing keys, and built APKs/AABs
+local.properties
+secrets.properties
+.env
+.env.*
+google-services.json
+*.keystore
+*.jks
+*.p12
+*.apk
+*.aab
+!debug.keystore

@@ -271,7 +271,7 @@ fun TitleDetailScreen(
                         IconButton(onClick = vm::refresh, enabled = !state.refreshing) {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh metadata")
                         }
-                        title.imdbId?.let { imdb ->
+                        title.imdbId?.takeIf { TitleRepository.IMDB_TITLE_ID_REGEX.matches(it) }?.let { imdb ->
                             TextButton(onClick = {
                                 runCatching { uriHandler.openUri("https://www.imdb.com/title/$imdb/") }
                             }) {
@@ -280,14 +280,16 @@ fun TitleDetailScreen(
                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(14.dp))
                             }
                         }
-                        TextButton(onClick = {
-                            runCatching {
-                                uriHandler.openUri("https://www.themoviedb.org/${title.mediaType.prefix}/${title.tmdbId}")
+                        if (title.tmdbId > 0) {
+                            TextButton(onClick = {
+                                runCatching {
+                                    uriHandler.openUri("https://www.themoviedb.org/${title.mediaType.prefix}/${title.tmdbId}")
+                                }
+                            }) {
+                                Text("TMDB")
+                                Spacer(Modifier.width(2.dp))
+                                Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(14.dp))
                             }
-                        }) {
-                            Text("TMDB")
-                            Spacer(Modifier.width(2.dp))
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(14.dp))
                         }
                     }
                 },

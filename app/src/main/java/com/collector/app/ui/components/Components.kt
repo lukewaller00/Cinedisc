@@ -40,8 +40,9 @@ import com.collector.app.data.local.MediaType
 import com.collector.app.data.remote.TmdbApi
 import com.collector.app.ui.theme.RatingColors
 import java.text.NumberFormat
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -179,9 +180,16 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier, trailing: @Compos
 }
 
 object Fmt {
-    private val date = SimpleDateFormat("d MMM yyyy", Locale.getDefault())
-    fun date(ms: Long?): String = ms?.let { date.format(Date(it)) } ?: ""
-    fun dateTime(ms: Long): String = SimpleDateFormat("d MMM yyyy, HH:mm", Locale.getDefault()).format(Date(ms))
+    private val dateFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
+    private val dateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.getDefault())
+
+    fun date(ms: Long?): String = ms?.let {
+        Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(dateFormatter)
+    } ?: ""
+
+    fun dateTime(ms: Long): String =
+        Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(dateTimeFormatter)
+
     fun money(v: Double?, currency: String): String = v?.let {
         currency + NumberFormat.getNumberInstance().apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }.format(it)
     } ?: ""

@@ -137,7 +137,7 @@ class TitleRepository @Inject constructor(
     private suspend fun refreshRatings(title: TitleEntity): TitleEntity {
         val omdbKey = settings.current().omdbApiKey
         val imdbId = title.imdbId
-        if (omdbKey.isBlank() || imdbId.isNullOrBlank()) return title
+        if (omdbKey.isBlank() || imdbId.isNullOrBlank() || !IMDB_TITLE_ID_REGEX.matches(imdbId)) return title
         return runCatching {
             val r = omdb.byImdbId(imdbId, omdbKey)
             if (r.response != "True") return title
@@ -268,10 +268,20 @@ class TitleRepository @Inject constructor(
 
     companion object {
         const val WEEK = 7L * 24 * 60 * 60 * 1000
+        internal val IMDB_TITLE_ID_REGEX = Regex("^tt\\d{5,12}$")
+        internal val IMDB_PERSON_ID_REGEX = Regex("^nm\\d{5,12}$")
 
         fun parseKey(key: String): Pair<MediaType, Int> {
-            val (prefix, id) = key.split(':', limit = 2)
-            return (if (prefix == "tv") MediaType.TV else MediaType.MOVIE) to id.toInt()
+            val parts = key.split(':', limit = 3)
+            require(parts.size == 2) { "Invalid title key: $key" }
+            val type = when (parts[0]) {
+                "movie" -> MediaType.MOVIE
+                "tv" -> MediaType.TV
+                else -> throw IllegalArgumentException("Invalid title key: $key")
+            }
+            val id = parts[1].toIntOrNull()?.takeIf { it > 0 }
+                ?: throw IllegalArgumentException("Invalid title key: $key")
+            return type to id
         }
     }
 }

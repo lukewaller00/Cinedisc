@@ -143,7 +143,7 @@ fun PersonScreen(
                     }
                 },
                 actions = {
-                    person?.imdbId?.let { imdb ->
+                    person?.imdbId?.takeIf { TitleRepository.IMDB_PERSON_ID_REGEX.matches(it) }?.let { imdb ->
                         TextButton(onClick = {
                             runCatching { uriHandler.openUri("https://www.imdb.com/name/$imdb/") }
                         }) {

@@ -16,6 +16,19 @@ val localProps = Properties().apply {
 
 fun prop(name: String): String = (localProps.getProperty(name) ?: System.getenv(name) ?: "")
 
+fun escapeForBuildConfig(value: String): String =
+    value.replace("\\", "\\\\").replace("\"", "\\\"")
+
+val releaseStoreFilePath = prop("RELEASE_STORE_FILE").trim()
+val releaseStorePassword = prop("RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = prop("RELEASE_KEY_ALIAS").trim()
+val releaseKeyPassword = prop("RELEASE_KEY_PASSWORD")
+val hasReleaseSigning = releaseStoreFilePath.isNotEmpty() &&
+    releaseStorePassword.isNotEmpty() &&
+    releaseKeyAlias.isNotEmpty() &&
+    releaseKeyPassword.isNotEmpty() &&
+    file(releaseStoreFilePath).exists()
+
 android {
     namespace = "com.collector.app"
     compileSdk = 35
@@ -28,14 +41,42 @@ android {
         versionName = "1.0.0"
         vectorDrawables { useSupportLibrary = true }
 
-        buildConfigField("String", "TMDB_API_KEY", "\"${prop("TMDB_API_KEY")}\"")
-        buildConfigField("String", "OMDB_API_KEY", "\"${prop("OMDB_API_KEY")}\"")
-        buildConfigField("String", "EBAY_CLIENT_ID", "\"${prop("EBAY_CLIENT_ID")}\"")
-        buildConfigField("String", "EBAY_CLIENT_SECRET", "\"${prop("EBAY_CLIENT_SECRET")}\"")
+        // Default to empty keys so no variant accidentally bundles personal secrets.
+        buildConfigField("String", "TMDB_API_KEY", "\"\"")
+        buildConfigField("String", "OMDB_API_KEY", "\"\"")
+        buildConfigField("String", "EBAY_CLIENT_ID", "\"\"")
+        buildConfigField("String", "EBAY_CLIENT_SECRET", "\"\"")
+    }
+
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = file(releaseStoreFilePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (project.findProperty("stripApiKeys")?.toString() != "true") {
+                buildConfigField("String", "TMDB_API_KEY", "\"${escapeForBuildConfig(prop("TMDB_API_KEY"))}\"")
+                buildConfigField("String", "OMDB_API_KEY", "\"${escapeForBuildConfig(prop("OMDB_API_KEY"))}\"")
+                buildConfigField("String", "EBAY_CLIENT_ID", "\"${escapeForBuildConfig(prop("EBAY_CLIENT_ID"))}\"")
+                buildConfigField("String", "EBAY_CLIENT_SECRET", "\"${escapeForBuildConfig(prop("EBAY_CLIENT_SECRET"))}\"")
+            }
+        }
         release {
+            // Release builds are always keyless; users enter their own keys in Settings.
+            buildConfigField("String", "TMDB_API_KEY", "\"\"")
+            buildConfigField("String", "OMDB_API_KEY", "\"\"")
+            buildConfigField("String", "EBAY_CLIENT_ID", "\"\"")
+            buildConfigField("String", "EBAY_CLIENT_SECRET", "\"\"")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

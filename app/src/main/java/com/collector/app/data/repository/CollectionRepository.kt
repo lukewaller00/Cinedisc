@@ -217,10 +217,6 @@ class CollectionRepository @Inject constructor(
         if (clean.isBlank()) return
         db.withTransaction {
             ensureTagsExist(listOf(clean))
-            rewriteItemTags(dao.byStatus(status)) { tags ->
-                // Managed via outer check below
-                tags
-            }
             val now = System.currentTimeMillis()
             val changed = dao.byStatus(status).mapNotNull { item ->
                 val current = item.tagList

@@ -3,6 +3,7 @@ package com.collector.app.data.sync
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
@@ -76,10 +77,20 @@ class GoogleDriveSyncProvider @Inject constructor(
             .header("Authorization", "Bearer $t").build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return@withContext null
+            val raw = resp.body?.string() ?: return@withContext null
             runCatching {
-                json.parseToJsonElement(resp.body!!.string()).jsonObject["user"]!!.jsonObject["emailAddress"]!!.jsonPrimitive.content
+                json.parseToJsonElement(raw).jsonObject["user"]
+                    ?.jsonObject?.get("emailAddress")
+                    ?.jsonPrimitive?.content
             }.getOrNull()
         }
+    }
+
+    private fun safeFileId(id: String): String {
+        require(id.isNotBlank() && !id.contains('/') && !id.contains("..")) {
+            "Invalid Drive file identifier"
+        }
+        return Uri.encode(id)
     }
 
     private fun findFileId(token: String): String? {
@@ -88,25 +99,26 @@ class GoogleDriveSyncProvider @Inject constructor(
         val req = Request.Builder().url(url).header("Authorization", "Bearer $token").build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("Drive list failed: HTTP ${resp.code}")
-            val files = json.parseToJsonElement(resp.body!!.string()).jsonObject["files"]?.jsonArray ?: return null
+            val raw = resp.body?.string() ?: throw IOException("Empty Drive response")
+            val files = json.parseToJsonElement(raw).jsonObject["files"]?.jsonArray ?: return null
             return files.firstOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.content
         }
     }
 
     override suspend fun download(): ByteArray? = withContext(Dispatchers.IO) {
         val t = token()
-        val id = findFileId(t) ?: return@withContext null
+        val id = findFileId(t)?.let(::safeFileId) ?: return@withContext null
         val req = Request.Builder().url("$DRIVE/drive/v3/files/$id?alt=media").header("Authorization", "Bearer $t").build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("Drive download failed: HTTP ${resp.code}")
-            resp.body!!.bytes()
+            resp.body?.bytes() ?: throw IOException("Empty Drive file body")
         }
     }
 
     override suspend fun upload(bytes: ByteArray): Unit = withContext(Dispatchers.IO) {
         val t = token()
         val jsonType = "application/json; charset=utf-8".toMediaType()
-        val existing = findFileId(t)
+        val existing = findFileId(t)?.let(::safeFileId)
         val req = if (existing != null) {
             Request.Builder()
                 .url("$DRIVE/upload/drive/v3/files/$existing?uploadType=media")

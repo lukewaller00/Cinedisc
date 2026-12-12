@@ -50,15 +50,23 @@ data class AppSettings(
     val driveAccountEmail: String? = null,
     val autoSync: Boolean = false,
     val lastSyncAt: Long = 0,
+    val localBackupUri: String? = null,
+    val localBackupName: String? = null,
+    val autoLocalBackup: Boolean = false,
+    val lastLocalBackupAt: Long = 0,
     val currency: String = "£",
 ) {
     val hasTmdbKey get() = tmdbApiKey.isNotBlank()
     val hasEbayKeys get() = ebayClientId.isNotBlank() && ebayClientSecret.isNotBlank()
     val isEbaySandbox get() = ebayClientId.contains("-SBX-", ignoreCase = true) || ebayClientSecret.startsWith("SBX-", ignoreCase = true)
+    val hasLocalBackupFile get() = !localBackupUri.isNullOrBlank()
 }
 
 @Singleton
-class SettingsRepository @Inject constructor(@ApplicationContext private val context: Context) {
+class SettingsRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val crypto: SecretCrypto,
+) {
 
     private object Keys {
         val tmdb = stringPreferencesKey("tmdb_api_key")
@@ -74,6 +82,10 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
         val driveEmail = stringPreferencesKey("drive_email")
         val autoSync = booleanPreferencesKey("auto_sync")
         val lastSync = longPreferencesKey("last_sync")
+        val localBackupUri = stringPreferencesKey("local_backup_uri")
+        val localBackupName = stringPreferencesKey("local_backup_name")
+        val autoLocalBackup = booleanPreferencesKey("auto_local_backup")
+        val lastLocalBackupAt = longPreferencesKey("last_local_backup_at")
         val currency = stringPreferencesKey("currency")
     }
 
@@ -84,11 +96,11 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
             ?: if (legacyGrid) LibraryViewMode.GRID else LibraryViewMode.LIST
 
         AppSettings(
-            // User-entered keys take precedence; fall back to keys baked in via local.properties.
-            tmdbApiKey = p[Keys.tmdb]?.takeIf { it.isNotBlank() } ?: BuildConfig.TMDB_API_KEY,
-            omdbApiKey = p[Keys.omdb]?.takeIf { it.isNotBlank() } ?: BuildConfig.OMDB_API_KEY,
-            ebayClientId = p[Keys.ebayClientId]?.takeIf { it.isNotBlank() } ?: BuildConfig.EBAY_CLIENT_ID,
-            ebayClientSecret = p[Keys.ebayClientSecret]?.takeIf { it.isNotBlank() } ?: BuildConfig.EBAY_CLIENT_SECRET,
+            // User-entered keys take precedence (stored encrypted); fall back to BuildConfig when non-empty.
+            tmdbApiKey = p[Keys.tmdb]?.let(crypto::decrypt)?.takeIf { it.isNotBlank() } ?: BuildConfig.TMDB_API_KEY,
+            omdbApiKey = p[Keys.omdb]?.let(crypto::decrypt)?.takeIf { it.isNotBlank() } ?: BuildConfig.OMDB_API_KEY,
+            ebayClientId = p[Keys.ebayClientId]?.let(crypto::decrypt)?.takeIf { it.isNotBlank() } ?: BuildConfig.EBAY_CLIENT_ID,
+            ebayClientSecret = p[Keys.ebayClientSecret]?.let(crypto::decrypt)?.takeIf { it.isNotBlank() } ?: BuildConfig.EBAY_CLIENT_SECRET,
             ebayMarketplace = p[Keys.ebayMarketplace]
                 ?.let { runCatching { EbayMarketplace.valueOf(it) }.getOrNull() }
                 ?: EbayMarketplace.UK,
@@ -100,17 +112,31 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
             driveAccountEmail = p[Keys.driveEmail],
             autoSync = p[Keys.autoSync] ?: false,
             lastSyncAt = p[Keys.lastSync] ?: 0,
+            localBackupUri = p[Keys.localBackupUri],
+            localBackupName = p[Keys.localBackupName],
+            autoLocalBackup = p[Keys.autoLocalBackup] ?: false,
+            lastLocalBackupAt = p[Keys.lastLocalBackupAt] ?: 0,
             currency = p[Keys.currency] ?: "£",
         )
     }
 
     suspend fun current(): AppSettings = settings.first()
 
-    suspend fun setTmdbKey(v: String) = context.dataStore.edit { it[Keys.tmdb] = v.trim() }
-    suspend fun setOmdbKey(v: String) = context.dataStore.edit { it[Keys.omdb] = v.trim() }
-    suspend fun setEbayCredentials(clientId: String, clientSecret: String) = context.dataStore.edit {
-        it[Keys.ebayClientId] = clientId.trim()
-        it[Keys.ebayClientSecret] = clientSecret.trim()
+    suspend fun setTmdbKey(v: String) = context.dataStore.edit { prefs ->
+        val trimmed = v.trim()
+        if (trimmed.isEmpty()) prefs.remove(Keys.tmdb) else prefs[Keys.tmdb] = crypto.encrypt(trimmed)
+    }
+
+    suspend fun setOmdbKey(v: String) = context.dataStore.edit { prefs ->
+        val trimmed = v.trim()
+        if (trimmed.isEmpty()) prefs.remove(Keys.omdb) else prefs[Keys.omdb] = crypto.encrypt(trimmed)
+    }
+
+    suspend fun setEbayCredentials(clientId: String, clientSecret: String) = context.dataStore.edit { prefs ->
+        val cleanId = clientId.trim()
+        val cleanSecret = clientSecret.trim()
+        if (cleanId.isEmpty()) prefs.remove(Keys.ebayClientId) else prefs[Keys.ebayClientId] = crypto.encrypt(cleanId)
+        if (cleanSecret.isEmpty()) prefs.remove(Keys.ebayClientSecret) else prefs[Keys.ebayClientSecret] = crypto.encrypt(cleanSecret)
     }
     suspend fun setEbayMarketplace(marketplace: EbayMarketplace) = context.dataStore.edit {
         it[Keys.ebayMarketplace] = marketplace.name
@@ -131,4 +157,16 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
     suspend fun setDriveAccount(email: String?) = context.dataStore.edit {
         if (email == null) it.remove(Keys.driveEmail) else it[Keys.driveEmail] = email
     }
+    suspend fun setLocalBackupFile(uri: String?, displayName: String?) = context.dataStore.edit {
+        if (uri == null) {
+            it.remove(Keys.localBackupUri)
+            it.remove(Keys.localBackupName)
+            it[Keys.autoLocalBackup] = false
+        } else {
+            it[Keys.localBackupUri] = uri
+            if (displayName.isNullOrBlank()) it.remove(Keys.localBackupName) else it[Keys.localBackupName] = displayName
+        }
+    }
+    suspend fun setAutoLocalBackup(enabled: Boolean) = context.dataStore.edit { it[Keys.autoLocalBackup] = enabled }
+    suspend fun setLastLocalBackupAt(timestamp: Long) = context.dataStore.edit { it[Keys.lastLocalBackupAt] = timestamp }
 }

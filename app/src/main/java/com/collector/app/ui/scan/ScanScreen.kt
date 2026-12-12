@@ -472,7 +472,7 @@ private fun CameraPreviewWithScanner(
         }
         future.addListener(listener, ContextCompat.getMainExecutor(context))
         onDispose {
-            runCatching { future.get().unbindAll() }
+            if (future.isDone) runCatching { future.get().unbindAll() }
             scanner.close()
             executor.shutdown()
         }

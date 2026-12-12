@@ -38,6 +38,29 @@ class SyncWorker @AssistedInject constructor(
     }
 }
 
+@HiltWorker
+class LocalBackupWorker @AssistedInject constructor(
+    @Assisted appContext: Context,
+    @Assisted params: WorkerParameters,
+    private val syncManager: SyncManager,
+    private val settings: SettingsRepository,
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val s = settings.current()
+        if (!s.autoLocalBackup || !s.hasLocalBackupFile) return Result.success()
+        return try {
+            syncManager.backupToLinkedFile()
+            Result.success()
+        } catch (_: SecurityException) {
+            Result.failure()
+        } catch (_: IllegalStateException) {
+            Result.failure()
+        } catch (_: Exception) {
+            if (runAttemptCount < 2) Result.retry() else Result.failure()
+        }
+    }
+}
+
 @Singleton
 class SyncScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -47,16 +70,27 @@ class SyncScheduler @Inject constructor(
 
     private val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    /** Debounced push after local edits, if auto-sync is on. */
+    /** Debounced Drive push and/or offline device file backup after local edits. */
     suspend fun onLocalChange() {
         val s = settings.current()
-        if (!s.autoSync || s.driveAccountEmail == null) return
-        val req = OneTimeWorkRequestBuilder<SyncWorker>()
-            .setInitialDelay(30, TimeUnit.SECONDS)
-            .setConstraints(constraints)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
-            .build()
-        wm.enqueueUniqueWork(ONE_TIME, ExistingWorkPolicy.REPLACE, req)
+        if (s.autoSync && s.driveAccountEmail != null) {
+            val req = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setInitialDelay(30, TimeUnit.SECONDS)
+                .setConstraints(constraints)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+                .build()
+            wm.enqueueUniqueWork(ONE_TIME, ExistingWorkPolicy.REPLACE, req)
+        }
+        if (s.autoLocalBackup && s.hasLocalBackupFile) {
+            val localReq = OneTimeWorkRequestBuilder<LocalBackupWorker>()
+                .setInitialDelay(15, TimeUnit.SECONDS)
+                .build()
+            wm.enqueueUniqueWork(LOCAL_BACKUP_ONCE, ExistingWorkPolicy.REPLACE, localReq)
+        }
+    }
+
+    fun cancelLocalBackup() {
+        wm.cancelUniqueWork(LOCAL_BACKUP_ONCE)
     }
 
     fun schedulePeriodic(enabled: Boolean) {
@@ -73,5 +107,6 @@ class SyncScheduler @Inject constructor(
     companion object {
         private const val ONE_TIME = "sync_once"
         private const val PERIODIC = "sync_periodic"
+        private const val LOCAL_BACKUP_ONCE = "local_backup_once"
     }
 }

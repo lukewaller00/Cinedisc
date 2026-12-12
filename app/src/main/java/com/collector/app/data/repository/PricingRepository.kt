@@ -29,6 +29,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import retrofit2.HttpException
+import java.security.MessageDigest
 import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -201,17 +202,29 @@ class PricingRepository @Inject constructor(
         return IllegalStateException(EbayPricingHelpers.formatHttpError(e.code(), rawBody), e)
     }
 
+    private fun hashCredentials(clientId: String, clientSecret: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("$clientId:$clientSecret".toByteArray(Charsets.UTF_8))
+        return Base64.getEncoder().encodeToString(digest)
+    }
+
     private suspend fun getAccessToken(forceRefresh: Boolean = false): String = tokenMutex.withLock {
         val prefs = settings.current()
-        if (!prefs.hasEbayKeys) throw MissingEbayKeysException()
+        if (!prefs.hasEbayKeys) {
+            cachedToken = null
+            cachedTokenExpiresAt = 0L
+            cachedCredHash = ""
+            throw MissingEbayKeysException()
+        }
 
-        val credKey = "${prefs.ebayClientId}:${prefs.ebayClientSecret}"
+        val credHash = hashCredentials(prefs.ebayClientId, prefs.ebayClientSecret)
         val now = System.currentTimeMillis()
-        if (!forceRefresh && cachedToken != null && cachedCredHash == credKey && now < cachedTokenExpiresAt - 120_000L) {
+        if (!forceRefresh && cachedToken != null && cachedCredHash == credHash && now < cachedTokenExpiresAt - 120_000L) {
             return cachedToken!!
         }
 
-        val basic = "Basic " + Base64.getEncoder().encodeToString(credKey.toByteArray(Charsets.UTF_8))
+        val credPair = "${prefs.ebayClientId}:${prefs.ebayClientSecret}"
+        val basic = "Basic " + Base64.getEncoder().encodeToString(credPair.toByteArray(Charsets.UTF_8))
         val resp = try {
             ebayAuth.token(
                 url = "${baseUrl(prefs.isEbaySandbox)}identity/v1/oauth2/token",
@@ -222,7 +235,7 @@ class PricingRepository @Inject constructor(
         }
         cachedToken = resp.accessToken
         cachedTokenExpiresAt = now + (resp.expiresIn * 1000L)
-        cachedCredHash = credKey
+        cachedCredHash = credHash
         resp.accessToken
     }
 

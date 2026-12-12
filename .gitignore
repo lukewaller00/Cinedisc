@@ -20,4 +20,3 @@ google-services.json
 *.p12
 *.apk
 *.aab
-!debug.keystore

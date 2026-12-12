@@ -15,6 +15,8 @@ import com.collector.app.data.remote.EbayBrowseApi
 import com.collector.app.data.remote.OmdbApi
 import com.collector.app.data.remote.TmdbApi
 import com.collector.app.data.remote.UpcItemDbApi
+import com.collector.app.data.settings.AndroidKeystoreSecretCrypto
+import com.collector.app.data.settings.SecretCrypto
 import com.collector.app.data.settings.SettingsRepository
 import dagger.Module
 import dagger.Provides
@@ -33,9 +35,17 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Named
 import javax.inject.Singleton
 
+private val SENSITIVE_QUERY_PARAM_REGEX = Regex("(?i)(api_key|apikey)=([^&\\s]+)")
+
+internal fun redactSensitiveQueryParams(message: String): String =
+    SENSITIVE_QUERY_PARAM_REGEX.replace(message) { mr -> "${mr.groupValues[1]}=REDACTED" }
+
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
+
+    @Provides @Singleton
+    fun secretCrypto(impl: AndroidKeystoreSecretCrypto): SecretCrypto = impl
 
     @Provides @Singleton
     fun json(): Json = Json {
@@ -49,10 +59,18 @@ object AppModule {
     fun okHttp(): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
         .apply {
-            if (BuildConfig.DEBUG) addInterceptor(
-                HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC }
-            )
+            if (BuildConfig.DEBUG) {
+                addInterceptor(
+                    HttpLoggingInterceptor { message ->
+                        HttpLoggingInterceptor.Logger.DEFAULT.log(redactSensitiveQueryParams(message))
+                    }.apply {
+                        redactHeader("Authorization")
+                        level = HttpLoggingInterceptor.Level.BASIC
+                    },
+                )
+            }
         }
         .build()
 
@@ -65,10 +83,10 @@ object AppModule {
         base.newBuilder().addInterceptor(Interceptor { chain ->
             val key = runBlocking { settings.current().tmdbApiKey }
             val req = chain.request()
-            val newReq = if (key.startsWith("eyJ")) {
-                req.newBuilder().header("Authorization", "Bearer $key").build()
-            } else {
-                req.newBuilder().url(req.url.newBuilder().addQueryParameter("api_key", key).build()).build()
+            val newReq = when {
+                key.isBlank() -> req
+                key.startsWith("eyJ") -> req.newBuilder().header("Authorization", "Bearer $key").build()
+                else -> req.newBuilder().url(req.url.newBuilder().addQueryParameter("api_key", key).build()).build()
             }
             chain.proceed(newReq)
         }).build()

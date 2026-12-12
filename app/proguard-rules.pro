@@ -6,6 +6,11 @@
 -keep,includedescriptorclasses class com.collector.app.**$$serializer { *; }
 -keepclassmembers class com.collector.app.** { *** Companion; }
 -keepclasseswithmembers class com.collector.app.** { kotlinx.serialization.KSerializer serializer(...); }
+-keepclassmembers enum com.collector.app.data.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+-keepclassmembers @kotlinx.serialization.Serializable class com.collector.app.** { *; }
 
 # Retrofit
 -keepattributes Signature, Exceptions

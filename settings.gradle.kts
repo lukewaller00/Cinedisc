@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CollectorApp"
+rootProject.name = "Cinedisc"
 include(":app")

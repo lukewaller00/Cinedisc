@@ -30,11 +30,11 @@ val hasReleaseSigning = releaseStoreFilePath.isNotEmpty() &&
     file(releaseStoreFilePath).exists()
 
 android {
-    namespace = "com.collector.app"
+    namespace = "com.cinedisc.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.collector.app"
+        applicationId = "com.cinedisc.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 2

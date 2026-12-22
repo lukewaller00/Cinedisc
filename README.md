@@ -1,22 +1,22 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" alt="CollectorApp Logo" width="120" />
+<img src="docs/assets/logo.png" alt="Cinedisc Logo" width="120" />
 
-# CollectorApp
+# Cinedisc
 
 **A modern Android library manager for physical DVD, Blu-ray, and 4K UHD movie & TV collections.**
 
-[![Latest Release](https://img.shields.io/github/v/release/lukewaller00/CollectorApp?style=for-the-badge&color=3949AB)](https://github.com/lukewaller00/CollectorApp/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/lukewaller00/Cinedisc?style=for-the-badge&color=3949AB)](https://github.com/lukewaller00/Cinedisc/releases/latest)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.1-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)
 ![Keyless Release](https://img.shields.io/badge/Release%20APK-Keyless%20%26%20Encrypted-FFB870?style=for-the-badge)
 
-[Download APK](https://github.com/lukewaller00/CollectorApp/releases/latest) · [Features](#-features) · [Tech Stack](#-tech-stack) · [API Keys Setup](#-api-keys-setup) · [Cloud & Backups](#-cloud-sync--local-backups) · [Build from Source](#-building--testing)
+[Download APK](https://github.com/lukewaller00/Cinedisc/releases/latest) · [Features](#-features) · [Tech Stack](#-tech-stack) · [API Keys Setup](#-api-keys-setup) · [Cloud & Backups](#-cloud-sync--local-backups) · [Build from Source](#-building--testing)
 
 <br />
 
-<img src="docs/assets/banner.png" alt="CollectorApp Banner" width="100%" />
+<img src="docs/assets/banner.png" alt="Cinedisc Banner" width="100%" />
 
 </div>
 
@@ -24,9 +24,9 @@
 
 ## 📦 Download & Quick Start
 
-Pre-built signed release APKs are published on the [**Releases**](https://github.com/lukewaller00/CollectorApp/releases/latest) page. Release builds are **completely keyless** — no personal API keys are ever bundled into the APK.
+Pre-built signed release APKs are published on the [**Releases**](https://github.com/lukewaller00/Cinedisc/releases/latest) page. Release builds are **completely keyless** — no personal API keys are ever bundled into the APK.
 
-1. Download **`CollectorApp-v1.0.1.apk`** from [**Releases**](https://github.com/lukewaller00/CollectorApp/releases/latest) and install it on Android 8.0+.
+1. Download the latest signed APK from [**Releases**](https://github.com/lukewaller00/Cinedisc/releases/latest) and install it on Android 8.0+.
 2. Open **Settings → API Keys** and paste your free **TMDB** key (plus optional **OMDb** and **eBay Developer** keys).
 3. Tap **Scan** to scan a disc barcode or **Add title** to search TMDB and start cataloguing your shelves.
 
@@ -64,7 +64,7 @@ Pre-built signed release APKs are published on the [**Releases**](https://github
 - **Breakdowns & Leaderboards:** Explore your **Most Valuable Items**, format distribution, top genres, top directors/creators, and titles by decade.
 
 ### ☁️ Offline Device Backups & Google Drive Sync
-- **One-Tap Device Backups:** Save timestamped JSON snapshots directly to `Downloads/CollectorApp/` (no storage permissions needed on Android 10+).
+- **One-Tap Device Backups:** Save timestamped JSON snapshots directly to `Downloads/Cinedisc/` (no storage permissions needed on Android 10+).
 - **Linked Auto-Backup File:** Link any local or cloud-provider SAF file so edits automatically update your offline backup in the background.
 - **Portable JSON Export / Import:** Non-destructive, last-writer-wins merge across devices with full support for items, cached metadata, shelves, tags, and price history.
 - **Google Drive Sync (`appDataFolder`):** Optional private, app-scoped two-way sync using tombstone deletes so removals propagate cleanly across devices.
@@ -116,7 +116,7 @@ All metadata and pricing integrations use free developer keys that you enter dir
 3. Configure the **OAuth consent screen** (External/Testing with your Google account as a test user) and add the scope `https://www.googleapis.com/auth/drive.appdata`.
 4. Go to **Credentials → Create Credentials → OAuth client ID**:
    - Application type: **Android**
-   - Package name: `com.collector.app`
+   - Package name: `com.cinedisc.app`
    - SHA-1 certificate fingerprint: run `./gradlew signingReport` (or `keytool -list -v -keystore <your-keystore>`) and register your debug/release SHA-1.
 
 </details>

@@ -39,32 +39,70 @@ object PriceAnalytics {
             .toEpochMilli()
     }.getOrDefault(0L)
 
+    private fun percentile(sorted: List<Double>, p: Double): Double {
+        val idx = p * (sorted.size - 1)
+        val lo = idx.toInt().coerceIn(0, sorted.lastIndex)
+        val hi = (lo + 1).coerceAtMost(sorted.lastIndex)
+        val frac = idx - lo
+        return sorted[lo] + (sorted[hi] - sorted[lo]) * frac
+    }
+
+    private fun medianOf(sorted: List<Double>): Double {
+        val mid = sorted.size / 2
+        return if (sorted.size % 2 == 1) {
+            sorted[mid]
+        } else {
+            (sorted[mid - 1] + sorted[mid]) / 2.0
+        }
+    }
+
     /**
-     * Computes a robust market estimate from raw listing totals, trimming extreme top/bottom
-     * 10% outliers when at least 5 listings are available.
+     * Computes a realistic second-hand market estimate from active listing totals.
+     *
+     * Active Buy-It-Now listings exhibit strong right-skew (survivorship bias): cheap copies sell
+     * quickly while overpriced placeholder asks linger. We therefore:
+     * 1. Strip extreme low junk outliers far below Q1 without discarding genuine cheapest copies.
+     * 2. Trim the upper 15% tail when at least 6 listings remain.
+     * 3. Apply a Tukey upper fence paired with a competitive-floor cap (`max(Q1 * 1.75, Q1 + 2.0)`)
+     *    when at least 5 listings remain, then take the median of the surviving cluster.
      */
     fun estimateFromPrices(prices: List<Double>, currency: String): PriceEstimate? {
         val valid = prices.filter { it.isFinite() && it > 0.0 }.sorted()
         if (valid.isEmpty()) return null
 
-        val trimmed = if (valid.size >= 5) {
-            val cut = (valid.size * 0.1).toInt().coerceAtLeast(1)
-            valid.subList(cut, valid.size - cut)
-        } else {
+        val competitive = if (valid.size <= 3) {
             valid
-        }
-
-        val mid = trimmed.size / 2
-        val median = if (trimmed.size % 2 == 1) {
-            trimmed[mid]
         } else {
-            (trimmed[mid - 1] + trimmed[mid]) / 2.0
+            // Step A: strip rogue low junk listings far below the lower quartile.
+            val rawQ1 = percentile(valid, 0.25)
+            val floorCleaned = valid.filter { it >= rawQ1 * 0.45 }.takeIf { it.size >= 3 } ?: valid
+
+            // Step B: trim extreme upper tail on larger samples to counter active-listing bloat.
+            val topTrimmed = if (floorCleaned.size >= 6) {
+                val highCut = maxOf(1, (floorCleaned.size * 0.15).toInt())
+                floorCleaned.subList(0, floorCleaned.size - highCut)
+            } else {
+                floorCleaned
+            }
+
+            // Step C: Tukey upper fence + competitive-floor cap.
+            val q1 = percentile(topTrimmed, 0.25)
+            val q3 = percentile(topTrimmed, 0.75)
+            val iqr = (q3 - q1).coerceAtLeast(0.0)
+            val tukeyUpper = q3 + 1.5 * iqr
+            val upperBound = if (topTrimmed.size >= 5) {
+                val floorCap = maxOf(q1 * 1.75, q1 + 2.0)
+                minOf(tukeyUpper, floorCap)
+            } else {
+                tukeyUpper
+            }
+            topTrimmed.filter { it <= upperBound }.takeIf { it.size >= 2 } ?: topTrimmed
         }
 
         return PriceEstimate(
-            median = median,
-            low = trimmed.first(),
-            high = trimmed.last(),
+            median = medianOf(competitive),
+            low = competitive.first(),
+            high = competitive.last(),
             sampleCount = valid.size,
             currency = currency,
         )

@@ -4,6 +4,7 @@ import com.collector.app.data.local.CollectionDao
 import com.collector.app.data.local.CollectionItemEntity
 import com.collector.app.data.local.DiscFormat
 import com.collector.app.data.local.ItemStatus
+import com.collector.app.data.local.MediaType
 import com.collector.app.data.local.PriceHistoryDao
 import com.collector.app.data.local.PricePointEntity
 import com.collector.app.data.local.TitleDao
@@ -53,6 +54,48 @@ data class RefreshAllResult(
 internal object EbayPricingHelpers {
     const val FILTER_USED_BUY_NOW = "conditions:{USED},buyingOptions:{FIXED_PRICE}"
     const val FILTER_USED_ALL = "conditions:{USED}"
+    const val SORT_PRICE_ASC = "price"
+
+    private val STOP_WORDS = setOf("the", "a", "an", "of", "and", "in", "on", "at", "to", "for", "by")
+    private val JUNK_LISTING_REGEX = Regex(
+        """from the (producers|makers|creators|director|team) of|mix\s*&\s*match|build your own|plenty of choices|pick\s*(?:&|and)?\s*mix|pick your|choose (?:from|your)|multi[- ]?listing|job\s?lot|empty case|case only|slipcover only|no disc|\bsigned\b|autograph|press kit|\bposter\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val BUNDLE_KEYWORD_REGEX = Regex(
+        """\b(trilogy|quadrilogy|anthology|box\s?set|boxset|bundle|double feature|triple feature|multi[- ]?pack|film set|movie set|film box|collection)\b|\b\d+\s*(?:film|movie|blu[- ]?ray|dvd)\s*(?:set|pack|box|collection)\b|\b\d+\s*blu[- ]?rays?\b|\b[4-9]\s*discs?\b|\bincl\.|\bincluding\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val SLASH_MULTI_TITLE_REGEX = Regex("""[a-z]{3,}\s*/\s*[a-z]{3,}""", RegexOption.IGNORE_CASE)
+    private val FORMAT_SLASH_REGEX = Regex(
+        """blu[- ]?ray\s*/\s*dvd|dvd\s*/\s*blu[- ]?ray|4k\s*/\s*blu[- ]?ray|uhd\s*/\s*blu[- ]?ray|digital\s*/|region\s*[a-c0-9]\s*/""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val STEELBOOK_WANT_REGEX = Regex("""steel\s?book""", RegexOption.IGNORE_CASE)
+    private val COLLECTOR_WANT_REGEX = Regex(
+        """collector|limited|criterion|arrow|exclusive|mediabook|slip|box\s?set|special|ultimate""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val BUNDLE_WANT_REGEX = Regex(
+        """trilogy|collection|anthology|box\s?set|boxset|saga|complete""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val STEELBOOK_LISTING_REGEX = Regex(
+        """steel\s?book|everythingblu|manta lab|blufans|kimchidvd|novamedia|filmarena|hdzeta|lenti|lenticular|full\s?slip|one click""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val DISC_ONLY_REGEX = Regex("""\bdisc only\b|\bno case\b""", RegexOption.IGNORE_CASE)
+    private val IMPORT_REGEX = Regex(
+        """\b(us|german|french|italian|spanish|japanese|korean|australian|canadian)\s+import\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val FORMAT_4K_REGEX = Regex("""\b4k\b|ultra\s?hd|\buhd\b""", RegexOption.IGNORE_CASE)
+    private val FORMAT_3D_REGEX = Regex("""\b3d\b""", RegexOption.IGNORE_CASE)
+    private val FORMAT_BLU_REGEX = Regex("""blu[- ]?ray|bluray|\bbd\b""", RegexOption.IGNORE_CASE)
+    private val FORMAT_DVD_REGEX = Regex("""\bdvd\b""", RegexOption.IGNORE_CASE)
+    private val PREFIX_SEPARATOR_REGEX = Regex("""[,&]|\band\b""", RegexOption.IGNORE_CASE)
+
+    fun domesticFilter(baseFilter: String, marketplace: EbayMarketplace): String =
+        "$baseFilter,itemLocationCountry:${marketplace.countryCode}"
 
     fun formatHttpError(code: Int, rawBody: String?): String {
         val detail = rawBody
@@ -86,17 +129,125 @@ internal object EbayPricingHelpers {
     fun extractListingTotals(
         summaries: List<EbayItemSummary>,
         marketplace: EbayMarketplace,
-    ): List<Double> = summaries.mapNotNull { item ->
-        val price = item.price ?: return@mapNotNull null
-        if (!price.currency.equals(marketplace.currencyCode, ignoreCase = true)) return@mapNotNull null
-        val base = price.value?.toDoubleOrNull()?.takeIf { it > 0.0 } ?: return@mapNotNull null
+    ): List<Double> = summaries.mapNotNull { listingTotal(it, marketplace) }
+
+    private fun listingTotal(item: EbayItemSummary, marketplace: EbayMarketplace): Double? {
+        val price = item.price ?: return null
+        if (!price.currency.equals(marketplace.currencyCode, ignoreCase = true)) return null
+        val base = price.value?.toDoubleOrNull()?.takeIf { it > 0.0 } ?: return null
         val ship = item.shippingOptions.firstOrNull()?.shippingCost
         val shipVal = if (ship?.currency.equals(marketplace.currencyCode, ignoreCase = true)) {
             ship?.value?.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
         } else {
             0.0
         }
-        base + shipVal
+        return base + shipVal
+    }
+
+    private fun titleTokens(rawTitle: String): List<String> {
+        val cleaned = rawTitle.lowercase().replace(Regex("[^a-z0-9\\s]"), " ").trim()
+        val all = cleaned.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val significant = all.filter { it.length >= 2 && it !in STOP_WORDS }
+        return significant.ifEmpty { all }
+    }
+
+    private fun isPrefixMultiFilm(listingTitle: String, rawTitle: String, firstToken: String): Boolean {
+        val lowerTitle = rawTitle.lowercase()
+        if (lowerTitle.contains(',') || lowerTitle.contains('&') || Regex("""\band\b""").containsMatchIn(lowerTitle)) {
+            return false
+        }
+        val lowerListing = listingTitle.lowercase()
+        val idx = lowerListing.indexOf(lowerTitle).takeIf { it >= 0 }
+            ?: Regex("""\b${Regex.escape(firstToken)}\b""").find(lowerListing)?.range?.first
+            ?: return false
+        if (idx <= 0) return false
+        val prefix = lowerListing.substring(0, idx)
+        return PREFIX_SEPARATOR_REGEX.containsMatchIn(prefix)
+    }
+
+    fun filterAndExtractListingTotals(
+        summaries: List<EbayItemSummary>,
+        marketplace: EbayMarketplace,
+        title: String? = null,
+        format: DiscFormat? = null,
+        edition: String? = null,
+        isTvOrBoxSet: Boolean = false,
+        applyTitleFilter: Boolean = false,
+    ): List<Double> {
+        if (!applyTitleFilter) return extractListingTotals(summaries, marketplace)
+
+        val cleanTitle = title?.trim().orEmpty()
+        val tokens = if (cleanTitle.isNotBlank()) titleTokens(cleanTitle) else emptyList()
+        val normEdition = edition.orEmpty()
+        val wantsSteelbook = STEELBOOK_WANT_REGEX.containsMatchIn(normEdition)
+        val wantsCollector = COLLECTOR_WANT_REGEX.containsMatchIn(normEdition)
+        val wantsBundle = isTvOrBoxSet ||
+            BUNDLE_WANT_REGEX.containsMatchIn(cleanTitle) ||
+            BUNDLE_WANT_REGEX.containsMatchIn(normEdition)
+
+        val strict = mutableListOf<Double>()
+        val relaxed = mutableListOf<Double>()
+
+        for (item in summaries) {
+            val total = listingTotal(item, marketplace) ?: continue
+            val listingTitle = item.title?.trim().orEmpty()
+
+            if (listingTitle.isBlank()) {
+                strict += total
+                relaxed += total
+                continue
+            }
+
+            // 1. Always reject multi-variation pickers, job lots, empty cases, signed merch, and "from the makers of".
+            if (JUNK_LISTING_REGEX.containsMatchIn(listingTitle)) continue
+
+            // 2. Require all significant title tokens when we know the title.
+            if (tokens.isNotEmpty()) {
+                val lowerListing = listingTitle.lowercase()
+                val matchesAll = tokens.all { tok ->
+                    Regex("""\b${Regex.escape(tok)}\b""").containsMatchIn(lowerListing)
+                }
+                if (!matchesAll) continue
+            }
+
+            // 3. Reject multi-film bundles / trilogies / box sets unless the item itself is one.
+            if (!wantsBundle) {
+                if (BUNDLE_KEYWORD_REGEX.containsMatchIn(listingTitle)) continue
+                val strippedFormats = FORMAT_SLASH_REGEX.replace(listingTitle, " ")
+                if (SLASH_MULTI_TITLE_REGEX.containsMatchIn(strippedFormats)) continue
+                if (tokens.isNotEmpty() && isPrefixMultiFilm(listingTitle, cleanTitle, tokens.first())) continue
+            }
+
+            // 4. Format fidelity.
+            if (format != null) {
+                val has4k = FORMAT_4K_REGEX.containsMatchIn(listingTitle)
+                val has3d = FORMAT_3D_REGEX.containsMatchIn(listingTitle)
+                val hasBlu = FORMAT_BLU_REGEX.containsMatchIn(listingTitle)
+                val hasDvd = FORMAT_DVD_REGEX.containsMatchIn(listingTitle)
+                val formatMismatch = when (format) {
+                    DiscFormat.UHD_4K -> !has4k
+                    DiscFormat.BLU_RAY_3D -> !has3d
+                    DiscFormat.BLU_RAY -> has4k || has3d || (hasDvd && !hasBlu)
+                    DiscFormat.DVD -> has4k || hasBlu
+                    else -> false
+                }
+                if (formatMismatch) continue
+            }
+
+            val isSteelbook = STEELBOOK_LISTING_REGEX.containsMatchIn(listingTitle)
+            val isDiscOnly = DISC_ONLY_REGEX.containsMatchIn(listingTitle)
+            val isImport = IMPORT_REGEX.containsMatchIn(listingTitle)
+
+            if (wantsSteelbook && !isSteelbook) continue
+
+            relaxed += total
+            if ((!wantsSteelbook && isSteelbook) || isDiscOnly || (!wantsCollector && isImport)) {
+                continue
+            }
+            strict += total
+        }
+
+        return if (strict.size >= 2) strict else relaxed
     }
 
     suspend fun searchUsedPrices(
@@ -104,64 +255,103 @@ internal object EbayPricingHelpers {
         title: String?,
         format: DiscFormat?,
         marketplace: EbayMarketplace,
-        search: suspend (gtin: String?, query: String?, categoryIds: String?, filter: String?) -> EbaySearchResponse,
+        edition: String? = null,
+        isTvOrBoxSet: Boolean = false,
+        search: suspend (gtin: String?, query: String?, categoryIds: String?, filter: String?, sort: String?) -> EbaySearchResponse,
     ): List<Double> {
         val gtinPrices = mutableListOf<Double>()
         val cleanDigits = barcode?.let(BarcodeLookup::normalize)?.filter(Char::isDigit).orEmpty()
+        val hasTitle = !title.isNullOrBlank()
         if (cleanDigits.isNotBlank()) {
             val gtinVariants = buildList {
                 add(cleanDigits)
                 if (cleanDigits.length == 13 && cleanDigits.startsWith('0')) add(cleanDigits.drop(1))
             }
+            val domesticBuyNow = domesticFilter(FILTER_USED_BUY_NOW, marketplace)
             for (gtin in gtinVariants) {
                 val resp = try {
-                    search(gtin, null, null, FILTER_USED_BUY_NOW)
+                    search(gtin, null, null, domesticBuyNow, SORT_PRICE_ASC)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: HttpException) {
                     if (e.code() == 400) continue
                     throw e
                 }
-                gtinPrices += extractListingTotals(resp.itemSummaries, marketplace)
-                if (gtinPrices.size >= 3) break
+                gtinPrices += filterAndExtractListingTotals(
+                    summaries = resp.itemSummaries,
+                    marketplace = marketplace,
+                    title = title,
+                    format = format,
+                    edition = edition,
+                    isTvOrBoxSet = isTvOrBoxSet,
+                    applyTitleFilter = hasTitle,
+                )
+                if (gtinPrices.size >= 2) return gtinPrices
+            }
+            if (gtinPrices.size == 1) {
+                val domesticAll = domesticFilter(FILTER_USED_ALL, marketplace)
+                val expanded = mutableListOf<Double>()
+                for (gtin in gtinVariants) {
+                    val resp = try {
+                        search(gtin, null, null, domesticAll, SORT_PRICE_ASC)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: HttpException) {
+                        if (e.code() == 400) continue
+                        throw e
+                    }
+                    expanded += filterAndExtractListingTotals(
+                        summaries = resp.itemSummaries,
+                        marketplace = marketplace,
+                        title = title,
+                        format = format,
+                        edition = edition,
+                        isTvOrBoxSet = isTvOrBoxSet,
+                        applyTitleFilter = hasTitle,
+                    )
+                    if (expanded.size >= 2) return expanded
+                }
+                if (expanded.size > gtinPrices.size) return expanded
+                return gtinPrices
             }
         }
-
-        if (gtinPrices.size >= 3) return gtinPrices
 
         val cleanTitle = title?.trim().orEmpty()
-        var bestKeyword = emptyList<Double>()
-        if (cleanTitle.isNotBlank()) {
-            val query = "$cleanTitle ${formatHint(format)}"
-            bestKeyword = extractListingTotals(
-                search(null, query, "617", FILTER_USED_BUY_NOW).itemSummaries,
-                marketplace,
-            )
-            if (bestKeyword.size < 3) {
-                val allUsedInCat = extractListingTotals(
-                    search(null, query, "617", FILTER_USED_ALL).itemSummaries,
-                    marketplace,
-                )
-                if (allUsedInCat.size > bestKeyword.size) {
-                    bestKeyword = allUsedInCat
-                }
-            }
-            if (bestKeyword.isEmpty()) {
-                val allUsedBroad = extractListingTotals(
-                    search(null, query, null, FILTER_USED_ALL).itemSummaries,
-                    marketplace,
-                )
-                if (allUsedBroad.isNotEmpty()) {
-                    bestKeyword = allUsedBroad
-                }
-            }
+        if (cleanTitle.isBlank()) return emptyList()
+
+        val wantsSteelbook = STEELBOOK_WANT_REGEX.containsMatchIn(edition.orEmpty())
+        val query = buildString {
+            append(cleanTitle)
+            append(' ')
+            append(formatHint(format))
+            if (wantsSteelbook) append(" Steelbook")
         }
 
-        return when {
-            bestKeyword.size >= 3 -> bestKeyword
-            gtinPrices.size >= bestKeyword.size && gtinPrices.isNotEmpty() -> gtinPrices
-            else -> bestKeyword
+        fun extractKeyword(resp: EbaySearchResponse): List<Double> = filterAndExtractListingTotals(
+            summaries = resp.itemSummaries,
+            marketplace = marketplace,
+            title = cleanTitle,
+            format = format,
+            edition = edition,
+            isTvOrBoxSet = isTvOrBoxSet,
+            applyTitleFilter = true,
+        )
+
+        val domesticBuyNow = domesticFilter(FILTER_USED_BUY_NOW, marketplace)
+        val domesticAll = domesticFilter(FILTER_USED_ALL, marketplace)
+
+        var best = extractKeyword(search(null, query, "617", domesticBuyNow, SORT_PRICE_ASC))
+        if (best.size < 3) {
+            val allDomesticInCat = extractKeyword(search(null, query, "617", domesticAll, SORT_PRICE_ASC))
+            if (allDomesticInCat.size > best.size) best = allDomesticInCat
         }
+        if (best.isEmpty()) {
+            best = extractKeyword(search(null, query, null, domesticAll, SORT_PRICE_ASC))
+        }
+        if (best.isEmpty()) {
+            best = extractKeyword(search(null, query, "617", FILTER_USED_ALL, SORT_PRICE_ASC))
+        }
+        return best
     }
 }
 
@@ -240,14 +430,17 @@ class PricingRepository @Inject constructor(
     }
 
     /**
-     * Queries eBay Browse API for second-hand listings, preferring exact barcode (GTIN)
-     * and falling back through progressively broader keyword searches.
+     * Queries eBay Browse API for second-hand listings, preferring exact domestic barcode (GTIN)
+     * hits and falling back through domestic then international filtered keyword searches sorted
+     * by lowest price.
      */
     suspend fun estimateBarcodeOrTitle(
         barcode: String?,
         title: String?,
         format: DiscFormat?,
         @Suppress("UNUSED_PARAMETER") year: Int? = null,
+        edition: String? = null,
+        isTvOrBoxSet: Boolean = false,
     ): Result<PriceEstimate?> = try {
         val prefs = settings.current()
         if (!prefs.hasEbayKeys) throw MissingEbayKeysException()
@@ -262,7 +455,9 @@ class PricingRepository @Inject constructor(
             title = title,
             format = format,
             marketplace = marketplace,
-        ) { gtin, query, categoryIds, filter ->
+            edition = edition,
+            isTvOrBoxSet = isTvOrBoxSet,
+        ) { gtin, query, categoryIds, filter, sort ->
             ebayBrowse.search(
                 url = searchUrl,
                 bearer = bearer,
@@ -271,6 +466,7 @@ class PricingRepository @Inject constructor(
                 query = query,
                 categoryIds = categoryIds,
                 filter = filter,
+                sort = sort,
                 limit = 50,
             )
         }
@@ -295,6 +491,8 @@ class PricingRepository @Inject constructor(
             title = title?.title,
             format = item.format,
             year = title?.year,
+            edition = item.edition,
+            isTvOrBoxSet = title?.mediaType == MediaType.TV || item.completeSeries,
         )
         val estimate = estimateResult.getOrElse { return Result.failure(it) } ?: return Result.success(null)
 

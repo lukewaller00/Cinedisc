@@ -196,7 +196,14 @@ class ScanViewModel @Inject constructor(
                                 PriceEstimate(p.medianPrice, p.lowPrice, p.highPrice, p.sampleCount, p.currency)
                             }
                         } else {
-                            pricing.estimateBarcodeOrTitle(outcome.barcode, title?.title, item.format, title?.year).getOrNull()
+                            pricing.estimateBarcodeOrTitle(
+                                barcode = outcome.barcode,
+                                title = title?.title,
+                                format = item.format,
+                                year = title?.year,
+                                edition = item.edition,
+                                isTvOrBoxSet = title?.mediaType == MediaType.TV || item.completeSeries,
+                            ).getOrNull()
                         }
                         _state.update { it.copy(priceLoading = false, priceEstimate = est) }
                     } else {
@@ -209,6 +216,8 @@ class ScanViewModel @Inject constructor(
                         title = hit?.title ?: outcome.parsed?.query,
                         format = outcome.parsed?.format,
                         year = hit?.year ?: outcome.parsed?.year,
+                        edition = outcome.parsed?.edition,
+                        isTvOrBoxSet = hit?.mediaType == MediaType.TV || outcome.parsed?.looksLikeTv == true,
                     ).getOrNull()
                     _state.update { it.copy(priceLoading = false, priceEstimate = est) }
                 }

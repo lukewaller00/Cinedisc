@@ -27,13 +27,14 @@ enum class EbayMarketplace(
     val currencyCode: String,
     val symbol: String,
     val siteDomain: String,
+    val countryCode: String,
 ) {
-    UK("EBAY_GB", "UK (£)", "GBP", "£", "ebay.co.uk"),
-    US("EBAY_US", "US ($)", "USD", "$", "ebay.com"),
-    DE("EBAY_DE", "Germany (€)", "EUR", "€", "ebay.de"),
-    AU("EBAY_AU", "Australia (A$)", "AUD", "A$", "ebay.com.au"),
-    CA("EBAY_CA", "Canada (C$)", "CAD", "C$", "ebay.ca"),
-    FR("EBAY_FR", "France (€)", "EUR", "€", "ebay.fr"),
+    UK("EBAY_GB", "UK (£)", "GBP", "£", "ebay.co.uk", "GB"),
+    US("EBAY_US", "US ($)", "USD", "$", "ebay.com", "US"),
+    DE("EBAY_DE", "Germany (€)", "EUR", "€", "ebay.de", "DE"),
+    AU("EBAY_AU", "Australia (A$)", "AUD", "A$", "ebay.com.au", "AU"),
+    CA("EBAY_CA", "Canada (C$)", "CAD", "C$", "ebay.ca", "CA"),
+    FR("EBAY_FR", "France (€)", "EUR", "€", "ebay.fr", "FR"),
 }
 
 data class AppSettings(

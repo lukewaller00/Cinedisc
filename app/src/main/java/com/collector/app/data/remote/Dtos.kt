@@ -228,11 +228,17 @@ data class EbayShippingOption(
 )
 
 @Serializable
+data class EbayItemLocation(
+    val country: String? = null,
+)
+
+@Serializable
 data class EbayItemSummary(
     val itemId: String? = null,
     val title: String? = null,
     val price: EbayMoney? = null,
     val shippingOptions: List<EbayShippingOption> = emptyList(),
+    val itemLocation: EbayItemLocation? = null,
     val condition: String? = null,
     val conditionId: String? = null,
     val itemWebUrl: String? = null,

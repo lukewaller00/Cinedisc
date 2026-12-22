@@ -108,6 +108,7 @@ interface EbayBrowseApi {
         @Query("q") query: String? = null,
         @Query("category_ids") categoryIds: String? = null,
         @Query("filter") filter: String? = null,
+        @Query("sort") sort: String? = null,
         @Query("limit") limit: Int = 50,
     ): EbaySearchResponse
 }

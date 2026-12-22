@@ -79,4 +79,34 @@ class PriceAnalyticsTest {
         assertEquals(-5.0, down.absoluteChange, 0.001)
         assertEquals(-25.0, down.percentChange!!, 0.001)
     }
+
+    @Test
+    fun activeListingRightSkew_capsMegaSellerPlaceholderPrices() {
+        // Mirrors real clean UK Hot Fuzz Blu-ray active listings:
+        // cheap genuine copies £6.97–£9.69 alongside lingering £25.99–£85.99 placeholder asks.
+        val raw = listOf(6.97, 8.15, 9.24, 9.55, 9.69, 25.99, 32.99, 36.99, 39.99, 85.99)
+        val est = PriceAnalytics.estimateFromPrices(raw, "GBP")!!
+        assertEquals(9.24, est.median, 0.001)
+        assertEquals(6.97, est.low, 0.001)
+        assertEquals(9.69, est.high, 0.001)
+        assertEquals(10, est.sampleCount)
+    }
+
+    @Test
+    fun activeListingHeavySkew_estimatesFromCompetitiveFloorCluster() {
+        val raw = listOf(5.0, 5.5, 6.0, 25.0, 30.0, 45.0, 80.0)
+        val est = PriceAnalytics.estimateFromPrices(raw, "GBP")!!
+        assertEquals(5.50, est.median, 0.001)
+        assertEquals(5.0, est.low, 0.001)
+        assertEquals(6.0, est.high, 0.001)
+        assertEquals(7, est.sampleCount)
+    }
+
+    @Test
+    fun stripsMultipleRogueLowOutliersWithoutDroppingGenuineFloor() {
+        val raw = listOf(1.0, 1.5, 25.0, 28.0, 30.0, 32.0, 35.0, 38.0, 40.0, 42.0)
+        val est = PriceAnalytics.estimateFromPrices(raw, "GBP")!!
+        assertEquals(25.0, est.low, 0.001)
+        assertEquals(10, est.sampleCount)
+    }
 }

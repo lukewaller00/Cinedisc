@@ -26,7 +26,7 @@
 
 Pre-built signed release APKs are published on the [**Releases**](https://github.com/lukewaller00/CollectorApp/releases/latest) page. Release builds are **completely keyless** — no personal API keys are ever bundled into the APK.
 
-1. Download **`CollectorApp-v1.0.0.apk`** from [**Releases**](https://github.com/lukewaller00/CollectorApp/releases/latest) and install it on Android 8.0+.
+1. Download **`CollectorApp-v1.0.1.apk`** from [**Releases**](https://github.com/lukewaller00/CollectorApp/releases/latest) and install it on Android 8.0+.
 2. Open **Settings → API Keys** and paste your free **TMDB** key (plus optional **OMDb** and **eBay Developer** keys).
 3. Tap **Scan** to scan a disc barcode or **Add title** to search TMDB and start cataloguing your shelves.
 

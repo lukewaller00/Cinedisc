@@ -12,12 +12,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Label
@@ -28,6 +32,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Inventory2
@@ -40,16 +45,13 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,17 +66,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cinedisc.app.data.local.ItemStatus
 import com.cinedisc.app.data.local.MediaType
 import com.cinedisc.app.data.local.TitleWithItems
 import com.cinedisc.app.ui.components.FormatBadge
 import com.cinedisc.app.ui.components.PosterImage
+import com.cinedisc.app.ui.components.cinediscCardBorder
+import com.cinedisc.app.ui.theme.CinediscSpacing
+import com.cinedisc.app.ui.theme.tabular
 
 @Composable
 fun BookshelfView(
     state: LibraryUiState,
     status: ItemStatus,
+    listState: LazyListState = rememberLazyListState(),
+    screenMargin: Dp = CinediscSpacing.lg,
     onSetGroupMode: (ShelfGroupMode) -> Unit,
     onCreateGroup: () -> Unit,
     onOpenTitle: (String) -> Unit,
@@ -92,52 +100,35 @@ fun BookshelfView(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(top = 6.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        state = listState,
+        contentPadding = PaddingValues(top = CinediscSpacing.xs, bottom = CinediscSpacing.bottomClearance),
+        verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xl),
         modifier = Modifier.fillMaxSize(),
     ) {
         item {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = screenMargin),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    listOf(
-                        ShelfGroupMode.SHELVES to "Physical Shelves",
-                        ShelfGroupMode.TAGS to "Custom Tags",
-                    ).forEachIndexed { idx, (mode, label) ->
-                        SegmentedButton(
-                            selected = state.groupMode == mode,
-                            onClick = { onSetGroupMode(mode) },
-                            shape = SegmentedButtonDefaults.itemShape(idx, 2),
-                        ) { Text(label) }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val customCount = customNames.size
-                    val unitSingular = if (isTagsMode) "custom tag" else "custom shelf"
-                    val unitPlural = if (isTagsMode) "custom tags" else "custom shelves"
-                    Text(
-                        if (customCount == 0) "No $unitPlural yet" else "$customCount ${if (customCount == 1) unitSingular else unitPlural}",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Row(horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+                    FilterChip(
+                        selected = !isTagsMode,
+                        onClick = { onSetGroupMode(ShelfGroupMode.SHELVES) },
+                        label = { Text("Shelves") },
                     )
-                    FilledTonalButton(
-                        onClick = onCreateGroup,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        modifier = Modifier.height(36.dp),
-                    ) {
-                        Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (isTagsMode) "New tag" else "New shelf")
-                    }
+                    FilterChip(
+                        selected = isTagsMode,
+                        onClick = { onSetGroupMode(ShelfGroupMode.TAGS) },
+                        label = { Text("Tags") },
+                    )
+                }
+                FilledTonalButton(onClick = onCreateGroup) {
+                    Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(CinediscSpacing.optical))
+                    Text(if (isTagsMode) "New tag" else "New shelf")
                 }
             }
         }
@@ -147,16 +138,18 @@ fun BookshelfView(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        .padding(horizontal = screenMargin),
+                    shape = MaterialTheme.shapes.large,
+                    border = cinediscCardBorder(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(CinediscSpacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
                     ) {
                         Text(
                             if (isTagsMode) "Group discs with custom tags" else "Organise shelves like your physical setup",
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
@@ -165,11 +158,12 @@ fun BookshelfView(
                             } else {
                                 "Create shelves for rooms, bookcases, or custom categories (e.g. Living Room Top, SteelBooks, Horror Rack) and group discs into rows."
                             },
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
+                        Spacer(Modifier.height(CinediscSpacing.xs))
                         OutlinedButton(onClick = onCreateGroup) {
-                            Icon(Icons.Default.Add, null, Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(CinediscSpacing.sm))
                             Text(if (isTagsMode) "Create first tag" else "Create first shelf")
                         }
                     }
@@ -183,6 +177,7 @@ fun BookshelfView(
                 section = section,
                 isTagsMode = isTagsMode,
                 status = status,
+                screenMargin = screenMargin,
                 canMoveUp = !isTagsMode && section.isManaged && managedIdx > 0,
                 canMoveDown = !isTagsMode && section.isManaged && managedIdx in 0 until managedNames.lastIndex,
                 onOpenTitle = onOpenTitle,
@@ -202,6 +197,7 @@ private fun ShelfRow(
     section: ShelfSection,
     isTagsMode: Boolean,
     status: ItemStatus,
+    screenMargin: Dp,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onOpenTitle: (String) -> Unit,
@@ -218,9 +214,9 @@ private fun ShelfRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(start = screenMargin, end = CinediscSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
         ) {
             Icon(
                 imageVector = when {
@@ -241,67 +237,59 @@ private fun ShelfRow(
                 modifier = Modifier.weight(1f, fill = false),
             )
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = CircleShape,
             ) {
                 Text(
                     "${section.entries.size}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(horizontal = CinediscSpacing.sm, vertical = CinediscSpacing.xxs),
                 )
             }
             Spacer(Modifier.weight(1f))
-            if (!section.isUnshelved) {
-                TextButton(
-                    onClick = onAssignTitles,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    modifier = Modifier.height(32.dp),
-                ) {
-                    Icon(Icons.Default.Add, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(2.dp))
-                    Text("Titles", style = MaterialTheme.typography.labelMedium)
-                }
-            }
             if (section.entries.isNotEmpty() && !(section.isUnshelved && isTagsMode)) {
-                TextButton(
-                    onClick = onViewAll,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    modifier = Modifier.height(32.dp),
-                ) {
-                    Text("View all", style = MaterialTheme.typography.labelMedium)
+                TextButton(onClick = onViewAll) {
+                    Text("See all")
                 }
             }
-            if (section.isManaged) {
+            if (!section.isUnshelved) {
                 Box {
-                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Options", modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { showMenu = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Options")
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(
-                            text = { Text("Rename") },
-                            leadingIcon = { Icon(Icons.Default.Edit, null) },
-                            onClick = { showMenu = false; onRename() },
+                            text = { Text("Manage titles") },
+                            leadingIcon = { Icon(Icons.Default.PlaylistAdd, null) },
+                            onClick = { showMenu = false; onAssignTitles() },
                         )
-                        if (canMoveUp) {
+                        if (section.isManaged) {
                             DropdownMenuItem(
-                                text = { Text("Move up") },
-                                leadingIcon = { Icon(Icons.Default.ArrowUpward, null) },
-                                onClick = { showMenu = false; onMoveUp() },
+                                text = { Text("Rename") },
+                                leadingIcon = { Icon(Icons.Default.Edit, null) },
+                                onClick = { showMenu = false; onRename() },
+                            )
+                            if (canMoveUp) {
+                                DropdownMenuItem(
+                                    text = { Text("Move up") },
+                                    leadingIcon = { Icon(Icons.Default.ArrowUpward, null) },
+                                    onClick = { showMenu = false; onMoveUp() },
+                                )
+                            }
+                            if (canMoveDown) {
+                                DropdownMenuItem(
+                                    text = { Text("Move down") },
+                                    leadingIcon = { Icon(Icons.Default.ArrowDownward, null) },
+                                    onClick = { showMenu = false; onMoveDown() },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(if (isTagsMode) "Delete tag" else "Delete shelf") },
+                                leadingIcon = { Icon(Icons.Default.Delete, null) },
+                                onClick = { showMenu = false; onDelete() },
                             )
                         }
-                        if (canMoveDown) {
-                            DropdownMenuItem(
-                                text = { Text("Move down") },
-                                leadingIcon = { Icon(Icons.Default.ArrowDownward, null) },
-                                onClick = { showMenu = false; onMoveDown() },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(if (isTagsMode) "Delete tag" else "Delete shelf") },
-                            leadingIcon = { Icon(Icons.Default.Delete, null) },
-                            onClick = { showMenu = false; onDelete() },
-                        )
                     }
                 }
             }
@@ -310,13 +298,14 @@ private fun ShelfRow(
         if (section.entries.isEmpty()) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.medium,
+                border = cinediscCardBorder(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(horizontal = screenMargin, vertical = CinediscSpacing.xs),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                    modifier = Modifier.padding(horizontal = CinediscSpacing.lg, vertical = CinediscSpacing.md),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -327,15 +316,15 @@ private fun ShelfRow(
                     )
                     OutlinedButton(onClick = onAssignTitles) {
                         Icon(Icons.Default.Add, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(CinediscSpacing.xs))
                         Text("Add titles")
                     }
                 }
             }
         } else {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(horizontal = screenMargin),
+                horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
             ) {
                 items(section.entries, key = { "${section.name}:${it.title.key}" }) { twi ->
                     BookshelfPosterTile(
@@ -347,14 +336,14 @@ private fun ShelfRow(
             }
         }
 
-        // Visual bookshelf plank ledge beneath the row of discs.
+        // Architectural bookshelf ledge aligned with the poster row margins.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .padding(top = 6.dp)
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .padding(horizontal = screenMargin)
+                .padding(top = CinediscSpacing.xs)
+                .height(CinediscSpacing.sm)
+                .clip(MaterialTheme.shapes.extraSmall)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
@@ -378,8 +367,8 @@ private fun BookshelfPosterTile(
 
     Column(
         modifier = Modifier
-            .width(94.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .width(104.dp)
+            .clip(MaterialTheme.shapes.small)
             .clickable(onClick = onClick),
     ) {
         Box {
@@ -396,39 +385,39 @@ private fun BookshelfPosterTile(
                     format = primary.format,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(4.dp),
+                        .padding(CinediscSpacing.xs),
                 )
             }
             if (copies.size > 1) {
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    shape = RoundedCornerShape(4.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp),
+                        .padding(CinediscSpacing.xs),
                 ) {
                     Text(
                         "×${copies.size}",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                        modifier = Modifier.padding(horizontal = CinediscSpacing.xs, vertical = CinediscSpacing.xxs),
                     )
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(CinediscSpacing.xs))
         Text(
             twi.title.title,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         twi.title.year?.let {
             Text(
                 it.toString(),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -500,9 +489,10 @@ fun AssignGroupTitlesSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = CinediscSpacing.xl)
+                .padding(bottom = CinediscSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -513,7 +503,7 @@ fun AssignGroupTitlesSheet(
                     Text(sheetTitle, style = MaterialTheme.typography.titleLarge)
                     Text(
                         "${selected.size} selected",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -530,6 +520,7 @@ fun AssignGroupTitlesSheet(
                 onValueChange = { search = it },
                 placeholder = { Text("Search your titles…") },
                 singleLine = true,
+                shape = RoundedCornerShape(28.dp),
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = {
                     if (search.isNotEmpty()) {
@@ -544,59 +535,68 @@ fun AssignGroupTitlesSheet(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 380.dp),
+                    .heightIn(max = 384.dp),
+                verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
             ) {
                 items(filtered, key = { it.title.key }) { twi ->
                     val checked = twi.title.key in selected
                     val hint = secondaryHint(twi)
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                selected = if (checked) selected - twi.title.key else selected + twi.title.key
-                            }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    Surface(
+                        color = if (checked) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        shape = MaterialTheme.shapes.small,
                     ) {
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = { isChecked ->
-                                selected = if (isChecked) selected + twi.title.key else selected - twi.title.key
-                            },
-                        )
-                        PosterImage(
-                            path = twi.title.posterPath,
-                            contentDescription = twi.title.title,
-                            mediaType = twi.title.mediaType,
-                            size = "w185",
-                            modifier = Modifier.width(38.dp),
-                            corner = 4.dp,
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                twi.title.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selected = if (checked) selected - twi.title.key else selected + twi.title.key
+                                }
+                                .padding(horizontal = CinediscSpacing.xs, vertical = CinediscSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { isChecked ->
+                                    selected = if (isChecked) selected + twi.title.key else selected - twi.title.key
+                                },
                             )
-                            val sub = listOfNotNull(
-                                twi.title.year?.toString(),
-                                if (twi.title.mediaType == MediaType.TV) "TV" else "Movie",
-                                hint?.takeIf { it.isNotEmpty() },
-                            ).joinToString(" · ")
-                            Text(
-                                sub,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            PosterImage(
+                                path = twi.title.posterPath,
+                                contentDescription = twi.title.title,
+                                mediaType = twi.title.mediaType,
+                                size = "w185",
+                                modifier = Modifier.width(40.dp),
+                                corner = 4.dp,
                             )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    twi.title.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val sub = listOfNotNull(
+                                    twi.title.year?.toString(),
+                                    if (twi.title.mediaType == MediaType.TV) "TV" else "Movie",
+                                    hint?.takeIf { it.isNotEmpty() },
+                                ).joinToString(" · ")
+                                Text(
+                                    sub,
+                                    style = MaterialTheme.typography.labelSmall.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
-                    HorizontalDivider()
                 }
             }
         }

@@ -1,6 +1,7 @@
 package com.cinedisc.app.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +37,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cinedisc.app.domain.PriceTrend
+import com.cinedisc.app.ui.theme.CinediscSpacing
+import com.cinedisc.app.ui.theme.LocalCinediscColors
+import com.cinedisc.app.ui.theme.tabular
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -66,11 +69,12 @@ fun PriceTrendBadge(
     prefix: String = "",
     modifier: Modifier = Modifier,
 ) {
+    val semantic = LocalCinediscColors.current
     val positive = trend.absoluteChange >= 0.0
     val isNeutral = abs(trend.absoluteChange) < 0.005
     val (bg, fg) = when {
         isNeutral -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
-        positive -> Color(0xFF1B5E20).copy(alpha = 0.14f) to Color(0xFF2E7D32)
+        positive -> semantic.positiveContainer to semantic.onPositiveContainer
         else -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
     }
     val sign = when {
@@ -83,12 +87,12 @@ fun PriceTrendBadge(
         " ($pSign${"%.1f".format(p)}%)"
     }.orEmpty()
 
-    Surface(color = bg, contentColor = fg, shape = RoundedCornerShape(8.dp), modifier = modifier) {
+    Surface(color = bg, contentColor = fg, shape = MaterialTheme.shapes.small, modifier = modifier) {
         Text(
             text = "$prefix$sign${Fmt.money(abs(trend.absoluteChange), currencySymbol)}$pctText",
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.tabular(),
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = CinediscSpacing.sm, vertical = CinediscSpacing.xs),
         )
     }
 }
@@ -103,15 +107,15 @@ fun PriceHistoryChart(
 ) {
     if (points.isEmpty()) {
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f),
-            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            shape = MaterialTheme.shapes.medium,
             modifier = modifier.fillMaxWidth(),
         ) {
             Text(
                 "No price snapshots recorded yet.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(CinediscSpacing.lg),
             )
         }
         return
@@ -135,11 +139,19 @@ fun PriceHistoryChart(
     val midVal = (minVal + maxVal) / 2.0
 
     val lineColor = MaterialTheme.colorScheme.primary
-    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    val guideColor = MaterialTheme.colorScheme.outlineVariant
     val refColor = MaterialTheme.colorScheme.tertiary
-    val surfaceColor = MaterialTheme.colorScheme.surface
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLow
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    fun indexForX(x: Float, totalWidth: Int, padPx: Float): Int {
+        if (points.size <= 1) return 0
+        val usable = (totalWidth - padPx * 2f).coerceAtLeast(1f)
+        val ratio = ((x - padPx) / usable).coerceIn(0f, 1f)
+        return (ratio * (points.size - 1) + 0.5f).toInt().coerceIn(0, points.lastIndex)
+    }
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
         // Selected point readout header
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -149,22 +161,22 @@ fun PriceHistoryChart(
             Column(Modifier.weight(1f)) {
                 Text(
                     formatDayKeyLong(selected.dayKey),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
                 ) {
                     Text(
                         Fmt.money(selected.value, currencySymbol),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.tabular(),
                         fontWeight = FontWeight.Bold,
                     )
                     selected.subtitle?.let { sub ->
                         Text(
                             sub,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -174,39 +186,51 @@ fun PriceHistoryChart(
             }
             if (referenceLabel != null && referencePrice != null && referencePrice > 0.0) {
                 Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
-                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.78f),
+                    shape = MaterialTheme.shapes.small,
                 ) {
                     Text(
                         referenceLabel,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = CinediscSpacing.sm, vertical = CinediscSpacing.xs),
                     )
                 }
             }
         }
 
-        // Chart canvas + Y axis labels
+        // Chart canvas + Y axis labels (160dp height, 56dp Y-axis, tap + drag scrub)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(148.dp),
+                .height(160.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
                 modifier = Modifier
-                    .width(54.dp)
+                    .width(56.dp)
                     .fillMaxHeight()
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = CinediscSpacing.xs),
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.End,
             ) {
-                Text(Fmt.money(maxVal, currencySymbol), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(Fmt.money(midVal, currencySymbol), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(Fmt.money(minVal, currencySymbol), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    Fmt.money(maxVal, currencySymbol),
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    Fmt.money(midVal, currencySymbol),
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    Fmt.money(minVal, currencySymbol),
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(CinediscSpacing.sm))
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -216,37 +240,35 @@ fun PriceHistoryChart(
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(points) {
+                            val padPx = CinediscSpacing.md.toPx()
                             detectTapGestures { offset ->
-                                if (points.size <= 1) {
-                                    selectedIdx = 0
-                                } else {
-                                    val pad = 12f
-                                    val usable = (size.width - pad * 2f).coerceAtLeast(1f)
-                                    val ratio = ((offset.x - pad) / usable).coerceIn(0f, 1f)
-                                    selectedIdx = (ratio * (points.size - 1) + 0.5f).toInt().coerceIn(0, points.lastIndex)
-                                }
+                                selectedIdx = indexForX(offset.x, size.width, padPx)
+                            }
+                        }
+                        .pointerInput(points) {
+                            val padPx = CinediscSpacing.md.toPx()
+                            detectHorizontalDragGestures { change, _ ->
+                                change.consume()
+                                selectedIdx = indexForX(change.position.x, size.width, padPx)
                             }
                         },
                 ) {
-                    val leftPad = 10.dp.toPx()
-                    val rightPad = 10.dp.toPx()
-                    val topPad = 10.dp.toPx()
-                    val bottomPad = 10.dp.toPx()
+                    val pad = CinediscSpacing.md.toPx()
                     val w = size.width
                     val h = size.height
-                    val plotW = (w - leftPad - rightPad).coerceAtLeast(1f)
-                    val plotH = (h - topPad - bottomPad).coerceAtLeast(1f)
+                    val plotW = (w - pad * 2f).coerceAtLeast(1f)
+                    val plotH = (h - pad * 2f).coerceAtLeast(1f)
                     val range = (maxVal - minVal).coerceAtLeast(0.01)
 
                     fun yFor(v: Double): Float =
-                        topPad + plotH * (1f - ((v - minVal) / range).toFloat())
+                        pad + plotH * (1f - ((v - minVal) / range).toFloat())
 
                     // Horizontal gridlines (top, mid, bottom)
-                    listOf(topPad, topPad + plotH / 2f, topPad + plotH).forEach { gy ->
+                    listOf(pad, pad + plotH / 2f, pad + plotH).forEach { gy ->
                         drawLine(
                             color = gridColor,
-                            start = Offset(leftPad, gy),
-                            end = Offset(w - rightPad, gy),
+                            start = Offset(pad, gy),
+                            end = Offset(w - pad, gy),
                             strokeWidth = 1.dp.toPx(),
                         )
                     }
@@ -256,16 +278,28 @@ fun PriceHistoryChart(
                         val refY = yFor(referencePrice)
                         drawLine(
                             color = refColor,
-                            start = Offset(leftPad, refY),
-                            end = Offset(w - rightPad, refY),
+                            start = Offset(pad, refY),
+                            end = Offset(w - pad, refY),
                             strokeWidth = 1.5.dp.toPx(),
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f),
                         )
                     }
 
                     val coords = points.mapIndexed { idx, p ->
-                        val x = if (points.size == 1) leftPad + plotW / 2f else leftPad + plotW * (idx.toFloat() / (points.size - 1))
+                        val x = if (points.size == 1) pad + plotW / 2f else pad + plotW * (idx.toFloat() / (points.size - 1))
                         Offset(x, yFor(p.value))
+                    }
+
+                    // Vertical crosshair guide line at selected point
+                    if (coords.isNotEmpty() && coords.size >= 2) {
+                        val selX = coords[safeIdx].x
+                        drawLine(
+                            color = guideColor,
+                            start = Offset(selX, pad),
+                            end = Offset(selX, pad + plotH),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f),
+                        )
                     }
 
                     if (coords.size >= 2) {
@@ -277,16 +311,16 @@ fun PriceHistoryChart(
                         }
                         val fillPath = Path().apply {
                             addPath(linePath)
-                            lineTo(coords.last().x, topPad + plotH)
-                            lineTo(coords.first().x, topPad + plotH)
+                            lineTo(coords.last().x, pad + plotH)
+                            lineTo(coords.first().x, pad + plotH)
                             close()
                         }
                         drawPath(
                             path = fillPath,
                             brush = Brush.verticalGradient(
                                 colors = listOf(lineColor.copy(alpha = 0.28f), Color.Transparent),
-                                startY = topPad,
-                                endY = topPad + plotH,
+                                startY = pad,
+                                endY = pad + plotH,
                             ),
                         )
                         drawPath(
@@ -300,7 +334,7 @@ fun PriceHistoryChart(
                     coords.forEachIndexed { idx, pt ->
                         val isSel = idx == safeIdx
                         if (isSel) {
-                            drawCircle(color = lineColor.copy(alpha = 0.22f), radius = 9.dp.toPx(), center = pt)
+                            drawCircle(color = lineColor.copy(alpha = 0.24f), radius = 10.dp.toPx(), center = pt)
                         }
                         drawCircle(color = surfaceColor, radius = if (isSel) 5.dp.toPx() else 3.5.dp.toPx(), center = pt)
                         drawCircle(
@@ -314,11 +348,11 @@ fun PriceHistoryChart(
             }
         }
 
-        // X-axis date labels
+        // X-axis date labels (64dp start aligns with 56dp Y-axis + 8dp gap)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 62.dp, end = 6.dp),
+                .padding(start = 64.dp, end = CinediscSpacing.xs),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             if (points.size == 1) {
@@ -328,11 +362,11 @@ fun PriceHistoryChart(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                Text(formatDayKeyShort(points.first().dayKey), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(formatDayKeyShort(points.first().dayKey), style = MaterialTheme.typography.labelSmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (points.size >= 3) {
-                    Text(formatDayKeyShort(points[points.size / 2].dayKey), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(formatDayKeyShort(points[points.size / 2].dayKey), style = MaterialTheme.typography.labelSmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(formatDayKeyShort(points.last().dayKey), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(formatDayKeyShort(points.last().dayKey), style = MaterialTheme.typography.labelSmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

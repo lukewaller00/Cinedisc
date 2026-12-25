@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -24,10 +26,10 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -44,10 +46,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.cinedisc.app.data.local.DiscFormat
 import com.cinedisc.app.data.local.MediaType
+import com.cinedisc.app.ui.theme.CinediscSpacing
+import com.cinedisc.app.ui.theme.tabular
 
 private val ratingThresholds = listOf(6.0, 7.0, 7.5, 8.0, 8.5, 9.0)
 private val rtThresholds = listOf(60, 75, 90)
@@ -70,9 +75,10 @@ fun DirectorPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = CinediscSpacing.xl)
+                .padding(bottom = CinediscSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
         ) {
             SheetHeader(
                 title = "Director / Creator",
@@ -87,6 +93,7 @@ fun DirectorPickerSheet(
                 onValueChange = { search = it },
                 placeholder = { Text("Search directors or creators…") },
                 singleLine = true,
+                shape = RoundedCornerShape(28.dp),
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = {
                     if (search.isNotEmpty()) {
@@ -101,23 +108,41 @@ fun DirectorPickerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
             ) {
                 items(filtered, key = { it.first }) { (name, count) ->
                     val isSelected = selected.equals(name, ignoreCase = true)
                     ListItem(
-                        headlineContent = { Text(name, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
+                        headlineContent = {
+                            Text(name, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal)
+                        },
                         trailingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("$count", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                            ) {
+                                Text(
+                                    "$count",
+                                    style = MaterialTheme.typography.labelLarge.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                                 if (isSelected) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
                             }
                         },
-                        modifier = Modifier.clickable {
-                            onSelect(if (isSelected) null else name)
-                            onDismiss()
-                        },
+                        colors = ListItemDefaults.colors(
+                            containerColor = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                        ),
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable {
+                                onSelect(if (isSelected) null else name)
+                                onDismiss()
+                            },
                     )
-                    HorizontalDivider()
                 }
             }
         }
@@ -139,9 +164,10 @@ fun GenrePickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = CinediscSpacing.xl)
+                .padding(bottom = CinediscSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.lg),
         ) {
             SheetHeader(
                 title = "Genre tags",
@@ -177,9 +203,10 @@ fun CustomTagPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = CinediscSpacing.xl)
+                .padding(bottom = CinediscSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.lg),
         ) {
             SheetHeader(
                 title = "Custom tags",
@@ -242,9 +269,10 @@ fun RatingPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = CinediscSpacing.xl)
+                .padding(bottom = CinediscSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.lg),
         ) {
             SheetHeader(
                 title = "Ratings & age rating",
@@ -268,7 +296,7 @@ fun RatingPickerSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShelfPickerSheet(
     shelfNames: List<String>,
@@ -280,9 +308,10 @@ fun ShelfPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = CinediscSpacing.xl)
+                .padding(bottom = CinediscSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.lg),
         ) {
             SheetHeader(
                 title = "Filter by shelf",
@@ -304,7 +333,7 @@ fun ShelfPickerSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DecadePickerSheet(
     decadeCounts: List<Pair<Int, Int>>,
@@ -316,9 +345,10 @@ fun DecadePickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = CinediscSpacing.xl)
+                .padding(bottom = CinediscSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.lg),
         ) {
             SheetHeader(
                 title = "Release decade",
@@ -355,9 +385,10 @@ fun FullFilterSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = CinediscSpacing.xl)
+                .padding(bottom = CinediscSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.lg),
         ) {
             SheetHeader(
                 title = "Filter collection",
@@ -365,81 +396,96 @@ fun FullFilterSheet(
                 onReset = vm::clearFilters,
             )
 
-            Text("Media type", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = f.mediaType == null, onClick = { vm.setMediaType(null) }, label = { Text("All") })
-                FilterChip(
-                    selected = f.mediaType == MediaType.MOVIE,
-                    onClick = { vm.setMediaType(if (f.mediaType == MediaType.MOVIE) null else MediaType.MOVIE) },
-                    label = { Text("Movies") },
-                )
-                FilterChip(
-                    selected = f.mediaType == MediaType.TV,
-                    onClick = { vm.setMediaType(if (f.mediaType == MediaType.TV) null else MediaType.TV) },
-                    label = { Text("TV Series") },
-                )
-            }
-
-            Text("Format", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(selected = f.format == null, onClick = { vm.setFormat(null) }, label = { Text("Any format") })
-                DiscFormat.entries.forEach { fmt ->
+            Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+                Text("Media type", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+                    FilterChip(selected = f.mediaType == null, onClick = { vm.setMediaType(null) }, label = { Text("All") })
                     FilterChip(
-                        selected = f.format == fmt,
-                        onClick = { vm.setFormat(if (f.format == fmt) null else fmt) },
-                        label = { Text(fmt.label) },
+                        selected = f.mediaType == MediaType.MOVIE,
+                        onClick = { vm.setMediaType(if (f.mediaType == MediaType.MOVIE) null else MediaType.MOVIE) },
+                        label = { Text("Movies") },
+                    )
+                    FilterChip(
+                        selected = f.mediaType == MediaType.TV,
+                        onClick = { vm.setMediaType(if (f.mediaType == MediaType.TV) null else MediaType.TV) },
+                        label = { Text("TV Series") },
                     )
                 }
             }
 
+            Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+                Text("Format", style = MaterialTheme.typography.titleSmall)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
+                ) {
+                    FilterChip(selected = f.format == null, onClick = { vm.setFormat(null) }, label = { Text("Any format") })
+                    DiscFormat.entries.forEach { fmt ->
+                        FilterChip(
+                            selected = f.format == fmt,
+                            onClick = { vm.setFormat(if (f.format == fmt) null else fmt) },
+                            label = { Text(fmt.label) },
+                        )
+                    }
+                }
+            }
+
             if (includeShelves && (state.allShelfNames.isNotEmpty() || state.totalTitles > 0)) {
-                Text("Shelf", style = MaterialTheme.typography.titleSmall)
-                ShelfChipsContent(
-                    shelfNames = state.allShelfNames,
-                    selectedShelf = f.shelf,
-                    onSelect = vm::setShelf,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+                    Text("Shelf", style = MaterialTheme.typography.titleSmall)
+                    ShelfChipsContent(
+                        shelfNames = state.allShelfNames,
+                        selectedShelf = f.shelf,
+                        onSelect = vm::setShelf,
+                    )
+                }
             }
 
             if (state.directorCounts.isNotEmpty()) {
-                Text("Director / Creator", style = MaterialTheme.typography.titleSmall)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedButton(onClick = onOpenDirectorPicker, modifier = Modifier.weight(1f)) {
-                        Text(f.director ?: "Choose director or creator…")
-                    }
-                    if (f.director != null) {
-                        IconButton(onClick = { vm.setDirector(null) }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear director")
+                Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+                    Text("Director / Creator", style = MaterialTheme.typography.titleSmall)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedButton(onClick = onOpenDirectorPicker, modifier = Modifier.weight(1f)) {
+                            Text(f.director ?: "Choose director or creator…")
+                        }
+                        if (f.director != null) {
+                            IconButton(onClick = { vm.setDirector(null) }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear director")
+                            }
                         }
                     }
                 }
             }
 
             if (state.genreCounts.isNotEmpty()) {
-                Text("Genre tags", style = MaterialTheme.typography.titleSmall)
-                TaggedMatchChipsContent(
-                    tagCounts = state.genreCounts,
-                    selected = f.genres,
-                    matchAll = f.matchAllGenres,
-                    onToggle = vm::toggleGenre,
-                    onSetMatchAll = vm::setMatchAllGenres,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+                    Text("Genre tags", style = MaterialTheme.typography.titleSmall)
+                    TaggedMatchChipsContent(
+                        tagCounts = state.genreCounts,
+                        selected = f.genres,
+                        matchAll = f.matchAllGenres,
+                        onToggle = vm::toggleGenre,
+                        onSetMatchAll = vm::setMatchAllGenres,
+                    )
+                }
             }
 
             if (state.customTagCounts.isNotEmpty()) {
-                Text("Custom tags", style = MaterialTheme.typography.titleSmall)
-                TaggedMatchChipsContent(
-                    tagCounts = state.customTagCounts,
-                    selected = f.customTags,
-                    matchAll = f.matchAllCustomTags,
-                    prefix = "#",
-                    onToggle = vm::toggleCustomTag,
-                    onSetMatchAll = vm::setMatchAllCustomTags,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+                    Text("Custom tags", style = MaterialTheme.typography.titleSmall)
+                    TaggedMatchChipsContent(
+                        tagCounts = state.customTagCounts,
+                        selected = f.customTags,
+                        matchAll = f.matchAllCustomTags,
+                        prefix = "#",
+                        onToggle = vm::toggleCustomTag,
+                        onSetMatchAll = vm::setMatchAllCustomTags,
+                    )
+                }
             }
 
             RatingChipsContent(
@@ -453,14 +499,16 @@ fun FullFilterSheet(
             )
 
             if (state.decadeCounts.isNotEmpty()) {
-                Text("Release decade", style = MaterialTheme.typography.titleSmall)
-                DecadeChipsContent(
-                    decadeCounts = state.decadeCounts,
-                    selectedDecade = f.decade,
-                    onSelect = vm::setDecade,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+                    Text("Release decade", style = MaterialTheme.typography.titleSmall)
+                    DecadeChipsContent(
+                        decadeCounts = state.decadeCounts,
+                        selectedDecade = f.decade,
+                        onSelect = vm::setDecade,
+                    )
+                }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(CinediscSpacing.sm))
         }
     }
 }
@@ -490,7 +538,7 @@ private fun TaggedMatchChipsContent(
     onSetMatchAll: (Boolean) -> Unit,
     trailingChip: (@Composable () -> Unit)? = null,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.md)) {
         if (tagCounts.isNotEmpty()) {
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 listOf(false to "Match ANY tag", true to "Match ALL tags").forEachIndexed { idx, (all, label) ->
@@ -502,12 +550,15 @@ private fun TaggedMatchChipsContent(
                 }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
+        ) {
             tagCounts.forEach { (tag, count) ->
                 FilterChip(
                     selected = tag in selected,
                     onClick = { onToggle(tag) },
-                    label = { Text("$prefix$tag ($count)") },
+                    label = { Text("$prefix$tag ($count)", style = MaterialTheme.typography.labelLarge.tabular()) },
                 )
             }
             trailingChip?.invoke()
@@ -526,41 +577,56 @@ private fun RatingChipsContent(
     onSetMinRtScore: (Int?) -> Unit,
     onSetCertification: (String?) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Minimum IMDb / TMDB rating", style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilterChip(selected = minRating == null, onClick = { onSetMinRating(null) }, label = { Text("Any") })
-            ratingThresholds.forEach { threshold ->
-                FilterChip(
-                    selected = minRating == threshold,
-                    onClick = { onSetMinRating(if (minRating == threshold) null else threshold) },
-                    label = { Text("★ $threshold+") },
-                )
+    Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.md)) {
+        Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+            Text("Minimum IMDb / TMDB rating", style = MaterialTheme.typography.titleSmall)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
+            ) {
+                FilterChip(selected = minRating == null, onClick = { onSetMinRating(null) }, label = { Text("Any") })
+                ratingThresholds.forEach { threshold ->
+                    FilterChip(
+                        selected = minRating == threshold,
+                        onClick = { onSetMinRating(if (minRating == threshold) null else threshold) },
+                        label = { Text("★ $threshold+", style = MaterialTheme.typography.labelLarge.tabular()) },
+                    )
+                }
             }
         }
 
-        Text("Rotten Tomatoes score", style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilterChip(selected = minRtScore == null, onClick = { onSetMinRtScore(null) }, label = { Text("Any") })
-            rtThresholds.forEach { rt ->
-                FilterChip(
-                    selected = minRtScore == rt,
-                    onClick = { onSetMinRtScore(if (minRtScore == rt) null else rt) },
-                    label = { Text("$rt%+") },
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+            Text("Rotten Tomatoes score", style = MaterialTheme.typography.titleSmall)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
+            ) {
+                FilterChip(selected = minRtScore == null, onClick = { onSetMinRtScore(null) }, label = { Text("Any") })
+                rtThresholds.forEach { rt ->
+                    FilterChip(
+                        selected = minRtScore == rt,
+                        onClick = { onSetMinRtScore(if (minRtScore == rt) null else rt) },
+                        label = { Text("$rt%+", style = MaterialTheme.typography.labelLarge.tabular()) },
+                    )
+                }
             }
         }
 
         if (certificationCounts.isNotEmpty()) {
-            Text("Age rating / certification", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(selected = certification == null, onClick = { onSetCertification(null) }, label = { Text("Any") })
-                certificationCounts.forEach { (cert, count) ->
-                    FilterChip(
-                        selected = certification.equals(cert, ignoreCase = true),
-                        onClick = { onSetCertification(if (certification.equals(cert, true)) null else cert) },
-                        label = { Text("$cert ($count)") },
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+                Text("Age rating / certification", style = MaterialTheme.typography.titleSmall)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
+                ) {
+                    FilterChip(selected = certification == null, onClick = { onSetCertification(null) }, label = { Text("Any") })
+                    certificationCounts.forEach { (cert, count) ->
+                        FilterChip(
+                            selected = certification.equals(cert, ignoreCase = true),
+                            onClick = { onSetCertification(if (certification.equals(cert, true)) null else cert) },
+                            label = { Text("$cert ($count)", style = MaterialTheme.typography.labelLarge.tabular()) },
+                        )
+                    }
                 }
             }
         }
@@ -574,7 +640,10 @@ private fun ShelfChipsContent(
     selectedShelf: String?,
     onSelect: (String?) -> Unit,
 ) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
+    ) {
         FilterChip(selected = selectedShelf == null, onClick = { onSelect(null) }, label = { Text("All shelves") })
         FilterChip(
             selected = selectedShelf == LibraryFilters.UNSHELVED,
@@ -598,13 +667,16 @@ private fun DecadeChipsContent(
     selectedDecade: Int?,
     onSelect: (Int?) -> Unit,
 ) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
+    ) {
         FilterChip(selected = selectedDecade == null, onClick = { onSelect(null) }, label = { Text("Any decade") })
         decadeCounts.forEach { (decade, count) ->
             FilterChip(
                 selected = selectedDecade == decade,
                 onClick = { onSelect(if (selectedDecade == decade) null else decade) },
-                label = { Text("${decade}s ($count)") },
+                label = { Text("${decade}s ($count)", style = MaterialTheme.typography.labelLarge.tabular()) },
             )
         }
     }

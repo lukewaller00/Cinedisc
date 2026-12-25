@@ -1,5 +1,6 @@
 package com.cinedisc.app.ui.stats
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Insights
@@ -21,7 +21,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -30,10 +29,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,7 +62,12 @@ import com.cinedisc.app.ui.components.PosterImage
 import com.cinedisc.app.ui.components.PriceChartPoint
 import com.cinedisc.app.ui.components.PriceHistoryChart
 import com.cinedisc.app.ui.components.PriceTrendBadge
+import com.cinedisc.app.ui.components.cinediscCardBorder
 import com.cinedisc.app.ui.navigation.Routes
+import com.cinedisc.app.ui.theme.CinediscSpacing
+import com.cinedisc.app.ui.theme.WindowWidthTier
+import com.cinedisc.app.ui.theme.rememberWindowWidthTier
+import com.cinedisc.app.ui.theme.tabular
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -257,9 +264,20 @@ fun StatsScreen(
     vm: StatsViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val widthTier = rememberWindowWidthTier()
+    val screenMargin = CinediscSpacing.screenMargin(widthTier)
+    val kpiColumns = if (widthTier == WindowWidthTier.COMPACT) 2 else 3
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Collection Stats") }) },
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+                title = { Text("Collection Stats", style = MaterialTheme.typography.titleLarge) },
+            )
+        },
     ) { padding ->
         if (!state.loading && state.totalOwnedCopies == 0 && state.wishlistCount == 0) {
             Box(
@@ -279,13 +297,25 @@ fun StatsScreen(
             return@Scaffold
         }
 
+        val hours = state.totalMovieRuntimeMinutes / 60
+        val mins = state.totalMovieRuntimeMinutes % 60
+        val kpis = listOf(
+            "Owned copies" to state.totalOwnedCopies.toString(),
+            "Unique titles" to state.uniqueOwnedTitles.toString(),
+            "Movies / TV" to "${state.movieCount} / ${state.tvCount}",
+            "Wishlist" to state.wishlistCount.toString(),
+            "Total spend" to if (state.totalSpend > 0) Fmt.money(state.totalSpend, state.currency) else "—",
+            "Movie runtime" to if (state.totalMovieRuntimeMinutes > 0) "${hours}h ${mins}m" else "—",
+        )
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = screenMargin, vertical = CinediscSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.lg),
         ) {
+            // 1. Hero Collection Value
             item {
                 CollectionValueCard(
                     state = state,
@@ -299,6 +329,26 @@ fun StatsScreen(
                 )
             }
 
+            // 2. KPI Grid directly under Hero
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.md)) {
+                    kpis.chunked(kpiColumns).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
+                        ) {
+                            rowItems.forEach { (label, value) ->
+                                MetricCard(label, value, Modifier.weight(1f))
+                            }
+                            repeat(kpiColumns - rowItems.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Most Valuable Items (un-nested rows, proximity over dividers)
             if (state.mostValuable.isNotEmpty()) {
                 item {
                     MostValuableCard(
@@ -310,41 +360,13 @@ fun StatsScreen(
                 }
             }
 
-            item {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MetricCard("Owned copies", state.totalOwnedCopies.toString(), Modifier.weight(1f))
-                    MetricCard("Unique titles", state.uniqueOwnedTitles.toString(), Modifier.weight(1f))
-                }
-            }
-            item {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MetricCard("Movies / TV", "${state.movieCount} / ${state.tvCount}", Modifier.weight(1f))
-                    MetricCard("Wishlist", state.wishlistCount.toString(), Modifier.weight(1f))
-                }
-            }
-            item {
-                val hours = state.totalMovieRuntimeMinutes / 60
-                val mins = state.totalMovieRuntimeMinutes % 60
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MetricCard(
-                        "Total spend",
-                        if (state.totalSpend > 0) Fmt.money(state.totalSpend, state.currency) else "—",
-                        Modifier.weight(1f),
-                    )
-                    MetricCard(
-                        "Movie runtime",
-                        if (state.totalMovieRuntimeMinutes > 0) "${hours}h ${mins}m" else "—",
-                        Modifier.weight(1f),
-                    )
-                }
-            }
-
+            // 4. Breakdowns with rounded 8dp progress bars + percentages
             if (state.formatBreakdown.isNotEmpty()) {
                 item {
                     BreakdownCard(
                         title = "Formats",
                         rows = state.formatBreakdown.map { it.first.label to it.second },
-                        max = state.totalOwnedCopies.coerceAtLeast(1),
+                        total = state.totalOwnedCopies.coerceAtLeast(1),
                     )
                 }
             }
@@ -354,7 +376,7 @@ fun StatsScreen(
                     BreakdownCard(
                         title = "Top genres",
                         rows = state.topGenres,
-                        max = state.topGenres.maxOf { it.second }.coerceAtLeast(1),
+                        total = state.uniqueOwnedTitles.coerceAtLeast(1),
                     )
                 }
             }
@@ -364,7 +386,7 @@ fun StatsScreen(
                     BreakdownCard(
                         title = "Top directors & creators",
                         rows = state.topDirectors,
-                        max = state.topDirectors.maxOf { it.second }.coerceAtLeast(1),
+                        total = state.uniqueOwnedTitles.coerceAtLeast(1),
                     )
                 }
             }
@@ -374,7 +396,7 @@ fun StatsScreen(
                     BreakdownCard(
                         title = "By decade",
                         rows = state.decades,
-                        max = state.decades.maxOf { it.second }.coerceAtLeast(1),
+                        total = state.uniqueOwnedTitles.coerceAtLeast(1),
                     )
                 }
             }
@@ -399,9 +421,11 @@ private fun CollectionValueCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        border = cinediscCardBorder(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.padding(CinediscSpacing.lg), verticalArrangement = Arrangement.spacedBy(CinediscSpacing.md)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -415,18 +439,17 @@ private fun CollectionValueCard(
                         } else {
                             "No copies valued yet"
                         },
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 FilledTonalButton(
                     onClick = onRefreshAll,
                     enabled = state.hasEbayKeys && state.refreshProgress == null && state.totalOwnedCopies > 0,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Icon(Icons.Default.Refresh, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Refresh prices", style = MaterialTheme.typography.labelMedium)
+                    Icon(Icons.Default.Refresh, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(CinediscSpacing.optical))
+                    Text("Refresh")
                 }
             }
 
@@ -439,20 +462,20 @@ private fun CollectionValueCard(
                     Text("Est. second-hand total", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         if (state.pricedCopiesCount > 0) Fmt.money(state.estimatedCollectionValue, marketSymbol) else "—",
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMedium.tabular(),
                         fontWeight = FontWeight.Bold,
                     )
                 }
                 if (state.valuedCopiesPurchaseCost > 0.0 && state.pricedCopiesCount > 0) {
                     Column(horizontalAlignment = Alignment.End) {
                         Text("Paid for valued", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(Fmt.money(state.valuedCopiesPurchaseCost, state.currency), style = MaterialTheme.typography.titleMedium)
+                        Text(Fmt.money(state.valuedCopiesPurchaseCost, state.currency), style = MaterialTheme.typography.titleMedium.tabular())
                     }
                 }
             }
 
             if (state.pricedCopiesCount > 0) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
                     state.collectionTrend?.let { trend ->
                         PriceTrendBadge(trend = trend, currencySymbol = marketSymbol, prefix = "History: ")
                     }
@@ -467,14 +490,16 @@ private fun CollectionValueCard(
             }
 
             state.refreshProgress?.let { (done, total) ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs)) {
                     LinearProgressIndicator(
                         progress = { if (total > 0) done.toFloat() / total.toFloat() else 0f },
-                        modifier = Modifier.fillMaxWidth(),
+                        strokeCap = StrokeCap.Round,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth().height(CinediscSpacing.sm),
                     )
                     Text(
                         "Updating eBay prices: $done / $total…",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -483,22 +508,19 @@ private fun CollectionValueCard(
             if (state.hasEbayKeys && state.isEbaySandbox) {
                 Surface(
                     color = MaterialTheme.colorScheme.tertiaryContainer,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.padding(CinediscSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
                     ) {
                         Text(
                             "Sandbox (SBX) eBay keys are active — eBay's test environment has no live listings. Add Production (PRD) keys in Settings for automatic prices.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                         )
-                        TextButton(
-                            onClick = onOpenSettings,
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                        ) {
+                        TextButton(onClick = onOpenSettings) {
                             Text("Open Settings")
                         }
                     }
@@ -538,60 +560,64 @@ private fun MostValuableCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        border = cinediscCardBorder(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(CinediscSpacing.lg), verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
             Text("Most valuable items", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            entries.forEachIndexed { idx, entry ->
-                if (idx > 0) HorizontalDivider()
-                Card(
-                    onClick = { onOpenTitle(entry.titleKey) },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            entries.forEach { entry ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable { onOpenTitle(entry.titleKey) }
+                        .padding(vertical = CinediscSpacing.sm, horizontal = CinediscSpacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PosterImage(
-                            path = entry.posterPath,
-                            contentDescription = entry.title,
-                            mediaType = entry.mediaType,
-                            size = "w185",
-                            modifier = Modifier.width(42.dp),
-                            corner = 6.dp,
+                    PosterImage(
+                        path = entry.posterPath,
+                        contentDescription = entry.title,
+                        mediaType = entry.mediaType,
+                        size = "w185",
+                        modifier = Modifier.width(48.dp),
+                        corner = 8.dp,
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs)) {
+                        Text(
+                            entry.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                entry.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                FormatBadge(entry.format)
-                                entry.edition?.takeIf { it.isNotBlank() }?.let {
-                                    Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                Fmt.money(entry.estimatedValue, currencySymbol),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            entry.purchasePrice?.takeIf { it > 0.0 }?.let { paid ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                            FormatBadge(entry.format)
+                            entry.edition?.takeIf { it.isNotBlank() }?.let {
                                 Text(
-                                    "Paid ${Fmt.money(paid, spendCurrency)}",
+                                    it,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            Fmt.money(entry.estimatedValue, currencySymbol),
+                            style = MaterialTheme.typography.titleSmall.tabular(),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        entry.purchasePrice?.takeIf { it > 0.0 }?.let { paid ->
+                            Text(
+                                "Paid ${Fmt.money(paid, spendCurrency)}",
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -604,11 +630,13 @@ private fun MostValuableCard(
 private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        border = cinediscCardBorder(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Column(modifier = Modifier.padding(CinediscSpacing.lg), verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.headlineSmall.tabular(), fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }
@@ -617,33 +645,40 @@ private fun MetricCard(label: String, value: String, modifier: Modifier = Modifi
 private fun BreakdownCard(
     title: String,
     rows: List<Pair<String, Int>>,
-    max: Int,
+    total: Int,
 ) {
+    val max = rows.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        border = cinediscCardBorder(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(CinediscSpacing.lg), verticalArrangement = Arrangement.spacedBy(CinediscSpacing.md)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             rows.forEach { (name, count) ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val pct = ((count.toFloat() / total.toFloat()) * 100f).toInt().coerceIn(0, 100)
+                Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(name, style = MaterialTheme.typography.bodyMedium)
+                        Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text(
-                            count.toString(),
-                            style = MaterialTheme.typography.labelLarge,
+                            "$count ($pct%)",
+                            style = MaterialTheme.typography.labelMedium.tabular(),
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
                     LinearProgressIndicator(
                         progress = { (count.toFloat() / max.toFloat()).coerceIn(0f, 1f) },
+                        strokeCap = StrokeCap.Round,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp),
+                            .height(CinediscSpacing.sm),
                     )
                 }
             }

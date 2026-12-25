@@ -3,8 +3,13 @@ package com.cinedisc.app.ui.navigation
 import android.net.Uri
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -17,15 +22,21 @@ import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -43,6 +54,8 @@ import com.cinedisc.app.ui.scan.ScanScreen
 import com.cinedisc.app.ui.search.SearchScreen
 import com.cinedisc.app.ui.settings.SettingsScreen
 import com.cinedisc.app.ui.stats.StatsScreen
+import com.cinedisc.app.ui.theme.WindowWidthTier
+import com.cinedisc.app.ui.theme.rememberWindowWidthTier
 
 /** Optional pre-fill values for a new copy (from a barcode scan). */
 data class ItemPrefill(
@@ -97,77 +110,130 @@ private val topDestinations = listOf(
     TopDest(Routes.SETTINGS, "Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
 )
 
+private fun navigateTopLevel(nav: NavHostController, currentRoute: String?, destRoute: String) {
+    if (currentRoute != destRoute) {
+        if (!nav.popBackStack(destRoute, inclusive = false)) {
+            nav.navigate(destRoute) {
+                popUpTo(nav.graph.findStartDestination().id) {
+                    inclusive = false
+                }
+                launchSingleTop = true
+            }
+        }
+    }
+}
+
 @Composable
 fun CinediscNavHost(nav: NavHostController = rememberNavController()) {
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
-    val showBottomBar = topDestinations.any { it.route == currentRoute }
+    val showTopChrome = topDestinations.any { it.route == currentRoute }
+    val widthTier = rememberWindowWidthTier()
+    val useRail = widthTier != WindowWidthTier.COMPACT
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (showBottomBar) {
-                NavigationBar {
-                    topDestinations.forEach { dest ->
-                        val selected = currentRoute == dest.route
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                if (currentRoute != dest.route) {
-                                    if (!nav.popBackStack(dest.route, inclusive = false)) {
-                                        nav.navigate(dest.route) {
-                                            popUpTo(nav.graph.findStartDestination().id) {
-                                                inclusive = false
-                                            }
-                                            launchSingleTop = true
-                                        }
-                                    }
-                                }
-                            },
-                            icon = { Icon(if (selected) dest.selectedIcon else dest.icon, contentDescription = dest.label) },
-                            label = { Text(dest.label) },
-                        )
+            if (showTopChrome && !useRail) {
+                Column {
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        tonalElevation = 0.dp,
+                    ) {
+                        topDestinations.forEach { dest ->
+                            val selected = currentRoute == dest.route
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { navigateTopLevel(nav, currentRoute, dest.route) },
+                                icon = {
+                                    Icon(
+                                        if (selected) dest.selectedIcon else dest.icon,
+                                        contentDescription = dest.label,
+                                    )
+                                },
+                                label = { Text(dest.label, maxLines = 1) },
+                            )
+                        }
                     }
                 }
             }
         },
     ) { padding ->
-        NavHost(
-            navController = nav,
-            startDestination = Routes.LIBRARY,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            enterTransition = { fadeIn() },
-            exitTransition = { fadeOut() },
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding),
         ) {
-            composable(Routes.LIBRARY) { LibraryScreen(nav, ItemStatus.OWNED) }
-            composable(Routes.WISHLIST) { LibraryScreen(nav, ItemStatus.WISHLIST) }
-            composable(Routes.SCAN) { ScanScreen(nav) }
-            composable(Routes.STATS) { StatsScreen(nav) }
-            composable(Routes.SETTINGS) { SettingsScreen() }
-            composable(
-                Routes.SEARCH,
-                arguments = listOf(
-                    navArgument("status") { type = NavType.StringType; defaultValue = ItemStatus.OWNED.name },
-                    navArgument("query") { type = NavType.StringType; nullable = true; defaultValue = null },
-                    navArgument("barcode") { type = NavType.StringType; nullable = true; defaultValue = null },
-                    navArgument("format") { type = NavType.StringType; nullable = true; defaultValue = null },
-                    navArgument("edition") { type = NavType.StringType; nullable = true; defaultValue = null },
-                    navArgument("seasons") { type = NavType.StringType; nullable = true; defaultValue = null },
-                    navArgument("region") { type = NavType.StringType; nullable = true; defaultValue = null },
-                    navArgument("complete") { type = NavType.BoolType; defaultValue = false },
-                ),
-            ) { SearchScreen(nav) }
-            composable(Routes.TITLE, arguments = listOf(navArgument("key") { type = NavType.StringType })) {
-                TitleDetailScreen(nav)
+            if (showTopChrome && useRail) {
+                NavigationRail(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxHeight(),
+                ) {
+                    Spacer(Modifier.weight(1f))
+                    topDestinations.forEach { dest ->
+                        val selected = currentRoute == dest.route
+                        NavigationRailItem(
+                            selected = selected,
+                            onClick = { navigateTopLevel(nav, currentRoute, dest.route) },
+                            icon = {
+                                Icon(
+                                    if (selected) dest.selectedIcon else dest.icon,
+                                    contentDescription = dest.label,
+                                )
+                            },
+                            label = { Text(dest.label, maxLines = 1) },
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
+                VerticalDivider(
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                )
             }
-            composable(
-                Routes.EDIT,
-                arguments = listOf("titleKey", "itemId", "status", "barcode", "format", "edition", "seasons", "region").map { name ->
-                    navArgument(name) { type = NavType.StringType; nullable = true; defaultValue = null }
-                } + navArgument("complete") { type = NavType.BoolType; defaultValue = false },
-            ) { EditItemScreen(nav) }
-            composable(Routes.PERSON, arguments = listOf(navArgument("id") { type = NavType.IntType })) {
-                PersonScreen(nav)
+
+            NavHost(
+                navController = nav,
+                startDestination = Routes.LIBRARY,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                enterTransition = { fadeIn() },
+                exitTransition = { fadeOut() },
+            ) {
+                composable(Routes.LIBRARY) { LibraryScreen(nav, ItemStatus.OWNED) }
+                composable(Routes.WISHLIST) { LibraryScreen(nav, ItemStatus.WISHLIST) }
+                composable(Routes.SCAN) { ScanScreen(nav) }
+                composable(Routes.STATS) { StatsScreen(nav) }
+                composable(Routes.SETTINGS) { SettingsScreen() }
+                composable(
+                    Routes.SEARCH,
+                    arguments = listOf(
+                        navArgument("status") { type = NavType.StringType; defaultValue = ItemStatus.OWNED.name },
+                        navArgument("query") { type = NavType.StringType; nullable = true; defaultValue = null },
+                        navArgument("barcode") { type = NavType.StringType; nullable = true; defaultValue = null },
+                        navArgument("format") { type = NavType.StringType; nullable = true; defaultValue = null },
+                        navArgument("edition") { type = NavType.StringType; nullable = true; defaultValue = null },
+                        navArgument("seasons") { type = NavType.StringType; nullable = true; defaultValue = null },
+                        navArgument("region") { type = NavType.StringType; nullable = true; defaultValue = null },
+                        navArgument("complete") { type = NavType.BoolType; defaultValue = false },
+                    ),
+                ) { SearchScreen(nav) }
+                composable(Routes.TITLE, arguments = listOf(navArgument("key") { type = NavType.StringType })) {
+                    TitleDetailScreen(nav)
+                }
+                composable(
+                    Routes.EDIT,
+                    arguments = listOf("titleKey", "itemId", "status", "barcode", "format", "edition", "seasons", "region").map { name ->
+                        navArgument(name) { type = NavType.StringType; nullable = true; defaultValue = null }
+                    } + navArgument("complete") { type = NavType.BoolType; defaultValue = false },
+                ) { EditItemScreen(nav) }
+                composable(Routes.PERSON, arguments = listOf(navArgument("id") { type = NavType.IntType })) {
+                    PersonScreen(nav)
+                }
             }
         }
     }

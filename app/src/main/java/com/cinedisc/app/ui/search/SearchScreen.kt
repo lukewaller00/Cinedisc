@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,12 +35,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -62,9 +63,13 @@ import com.cinedisc.app.data.settings.SettingsRepository
 import com.cinedisc.app.domain.BarcodeLookup
 import com.cinedisc.app.ui.components.EmptyState
 import com.cinedisc.app.ui.components.PosterImage
+import com.cinedisc.app.ui.components.cinediscCardBorder
 import com.cinedisc.app.ui.navigation.ItemPrefill
 import com.cinedisc.app.ui.navigation.Routes
+import com.cinedisc.app.ui.theme.CinediscSpacing
 import com.cinedisc.app.ui.theme.RatingColors
+import com.cinedisc.app.ui.theme.rememberWindowWidthTier
+import com.cinedisc.app.ui.theme.tabular
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -195,11 +200,21 @@ fun SearchScreen(
     vm: SearchViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val screenMargin = CinediscSpacing.screenMargin(rememberWindowWidthTier())
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (vm.status == ItemStatus.WISHLIST) "Add to Wishlist" else "Add to Library") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+                title = {
+                    Text(
+                        if (vm.status == ItemStatus.WISHLIST) "Add to Wishlist" else "Add to Library",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -217,20 +232,20 @@ fun SearchScreen(
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = screenMargin, vertical = CinediscSpacing.xs),
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(CinediscSpacing.md),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
                     ) {
                         Icon(Icons.Default.QrCodeScanner, null)
                         Text(
                             "Linking barcode ${vm.barcode} — pick the matching movie or TV series",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.tabular(),
                         )
                     }
                 }
@@ -241,6 +256,7 @@ fun SearchScreen(
                 onValueChange = vm::setQuery,
                 placeholder = { Text("Search movies or TV series…") },
                 singleLine = true,
+                shape = RoundedCornerShape(28.dp),
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = {
                     if (state.query.isNotEmpty()) {
@@ -251,14 +267,14 @@ fun SearchScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = screenMargin, vertical = CinediscSpacing.sm),
             )
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = screenMargin),
+                horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
             ) {
                 FilterChip(
                     selected = state.mediaTypeFilter == null,
@@ -281,7 +297,7 @@ fun SearchScreen(
                 LinearProgressIndicator(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp),
+                        .padding(top = CinediscSpacing.sm),
                 )
             }
 
@@ -319,9 +335,16 @@ fun SearchScreen(
                 }
                 else -> {
                     LazyColumn(
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = screenMargin,
+                            end = screenMargin,
+                            top = CinediscSpacing.md,
+                            bottom = CinediscSpacing.xl,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .navigationBarsPadding(),
                     ) {
                         if (state.query.isBlank()) {
                             item {
@@ -362,13 +385,15 @@ private fun SearchResultCard(
 ) {
     Card(
         onClick = onOpenDetails,
+        shape = MaterialTheme.shapes.medium,
+        border = cinediscCardBorder(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(CinediscSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
         ) {
             PosterImage(
                 path = hit.posterPath,
@@ -377,23 +402,17 @@ private fun SearchResultCard(
                 modifier = Modifier.width(72.dp),
                 corner = 8.dp,
             )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs)) {
+                Text(
+                    hit.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        hit.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
                 ) {
                     Surface(
                         color = if (hit.mediaType == MediaType.TV) {
@@ -401,23 +420,23 @@ private fun SearchResultCard(
                         } else {
                             MaterialTheme.colorScheme.primaryContainer
                         },
-                        shape = RoundedCornerShape(4.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                     ) {
                         Text(
                             if (hit.mediaType == MediaType.TV) "TV" else "MOVIE",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = CinediscSpacing.optical, vertical = CinediscSpacing.xxs),
                         )
                     }
                     hit.year?.let {
-                        Text(it.toString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(it.toString(), style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     hit.rating?.takeIf { it > 0 }?.let { r ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Star, null, tint = RatingColors.tmdb, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(2.dp))
-                            Text("%.1f".format(r), style = MaterialTheme.typography.labelSmall)
+                            Icon(Icons.Default.Star, null, tint = RatingColors.imdb, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(CinediscSpacing.xxs))
+                            Text("%.1f".format(r), style = MaterialTheme.typography.labelSmall.tabular())
                         }
                     }
                 }
@@ -430,29 +449,17 @@ private fun SearchResultCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.height(2.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(
-                        onClick = onAdd,
-                        enabled = !busy,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        modifier = Modifier.height(32.dp),
-                    ) {
-                        if (busy) {
-                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(Icons.Default.Add, null, Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Add copy", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = onOpenDetails,
-                        enabled = !busy,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        modifier = Modifier.height(32.dp),
-                    ) {
-                        Text("Details", style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.height(CinediscSpacing.xxs))
+                FilledTonalButton(
+                    onClick = onAdd,
+                    enabled = !busy,
+                ) {
+                    if (busy) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(CinediscSpacing.optical))
+                        Text("Add copy")
                     }
                 }
             }

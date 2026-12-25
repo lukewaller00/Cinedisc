@@ -1,16 +1,141 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Stylised disc on a 108dp adaptive canvas (safe zone 66dp) -->
+<!-- Cinedisc adaptive foreground matching docs/assets/logo.png within the 66dp safe zone (24..84) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Subtle drop shadow behind the slipcase -->
     <path
-        android:fillColor="#FFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M54,28a26,26 0,1 1,0 52a26,26 0,1 1,0 -52zM54,47a7,7 0,1 0,0 14a7,7 0,1 0,0 -14z" />
+        android:fillAlpha="0.28"
+        android:fillColor="#FF080C1F"
+        android:pathData="M31.5,27.5 H77.5 A4,4 0 0,1 81.5,31.5 V81.5 A4,4 0 0,1 77.5,85.5 H31.5 A4,4 0 0,1 27.5,81.5 V31.5 A4,4 0 0,1 31.5,27.5 Z" />
+
+    <!-- Outer obsidian disc case frame (x: 28..80, y: 24..82) -->
+    <path android:pathData="M32,24 H76 A4,4 0 0,1 80,28 V78 A4,4 0 0,1 76,82 H32 A4,4 0 0,1 28,78 V28 A4,4 0 0,1 32,24 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="80"
+                android:endY="82"
+                android:startX="28"
+                android:startY="24"
+                android:type="linear">
+                <item android:color="#FF1E264A" android:offset="0.0" />
+                <item android:color="#FF141933" android:offset="0.5" />
+                <item android:color="#FF0E1226" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Recessed interior tray cavity -->
     <path
-        android:fillColor="#C5CAE9"
-        android:fillType="evenOdd"
-        android:pathData="M54,36a18,18 0,0 1,18 18h-4a14,14 0,0 0,-14 -14z" />
+        android:fillColor="#FF0F142B"
+        android:pathData="M32,27 H75 A2.5,2.5 0 0,1 77.5,29.5 V76.5 A2.5,2.5 0 0,1 75,79 H32 Z" />
+
+    <!-- Optical disc clipped cleanly to the interior cavity -->
+    <group>
+        <clip-path android:pathData="M32,27 H75 A2.5,2.5 0 0,1 77.5,29.5 V76.5 A2.5,2.5 0 0,1 75,79 H32 Z" />
+
+        <!-- Disc body (center 58.5, 48.5, r=19.5) with spindle hole (r=4.2) -->
+        <path
+            android:fillType="evenOdd"
+            android:pathData="M58.5,29 A19.5,19.5 0 1,1 58.49,29 Z M58.5,44.3 A4.2,4.2 0 1,0 58.51,44.3 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="77"
+                    android:endY="67"
+                    android:startX="41"
+                    android:startY="30"
+                    android:type="linear">
+                    <item android:color="#FFB8C6FF" android:offset="0.0" />
+                    <item android:color="#FFEEF2FF" android:offset="0.28" />
+                    <item android:color="#FF8CB4FA" android:offset="0.56" />
+                    <item android:color="#FFF3D2AE" android:offset="0.80" />
+                    <item android:color="#FF9EA9F2" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Iridescent specular arc highlight -->
+        <path
+            android:fillAlpha="0.45"
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M58.5,48.5 L45,34 A19.5,19.5 0 0,1 67,31 Z" />
+        <path
+            android:fillAlpha="0.32"
+            android:fillColor="#FFFFC480"
+            android:pathData="M58.5,48.5 L72,62 A19.5,19.5 0 0,1 56,67.8 Z" />
+
+        <!-- Clear polycarbonate hub ring -->
+        <path
+            android:fillAlpha="0.55"
+            android:fillColor="#FF5F6887"
+            android:fillType="evenOdd"
+            android:pathData="M58.5,40.5 A8,8 0 1,1 58.49,40.5 Z M58.5,44.3 A4.2,4.2 0 1,0 58.51,44.3 Z" />
+        <path
+            android:fillAlpha="0.35"
+            android:fillColor="#FF252D52"
+            android:fillType="evenOdd"
+            android:pathData="M58.5,38.8 A9.7,9.7 0 1,1 58.49,38.8 Z M58.5,40.4 A8.1,8.1 0 1,0 58.51,40.4 Z" />
+    </group>
+
+    <!-- Front slipcase cover with diagonal cutaway revealing the peeking disc -->
+    <path android:pathData="M28,28 A4,4 0 0,1 32,24 H44.5 L46,27.5 H42 L77.5,64 V78 A4,4 0 0,1 73.5,82 H32 A4,4 0 0,1 28,78 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="74"
+                android:endY="82"
+                android:startX="28"
+                android:startY="26"
+                android:type="linear">
+                <item android:color="#FF252E56" android:offset="0.0" />
+                <item android:color="#FF1A2142" android:offset="0.55" />
+                <item android:color="#FF131832" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Diagonal cutaway bevel edge -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M42.2,27.6 L77.5,64.0"
+        android:strokeColor="#FF3D4A82"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.2" />
+
+    <!-- Slipcase spine groove -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34.5,24.5 V81.5"
+        android:strokeColor="#FF364173"
+        android:strokeWidth="1.1" />
+
+    <!-- Subtle inner cover frame bevel -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M37.5,33 H47.5 L73,59.5 V75.5 H37.5 Z"
+        android:strokeAlpha="0.55"
+        android:strokeColor="#FF3E4A80"
+        android:strokeLineJoin="round"
+        android:strokeWidth="0.9" />
+
+    <!-- Top spine lip highlight -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M28.5,29 C30,30.2 32.5,30.8 34.5,30.8 H45.2"
+        android:strokeAlpha="0.65"
+        android:strokeColor="#FF485796"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.0" />
+
+    <!-- Outer bottom rim step -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M28.5,76.5 C30,77.7 32.5,78.3 34.5,78.3 H63.5 L67,81.5"
+        android:strokeAlpha="0.5"
+        android:strokeColor="#FF3A477A"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.0" />
 </vector>

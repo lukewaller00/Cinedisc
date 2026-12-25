@@ -20,18 +20,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -59,11 +61,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -79,7 +79,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -94,7 +96,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
 import com.cinedisc.app.data.local.CollectionItemEntity
-import com.cinedisc.app.data.local.DiscFormat
 import com.cinedisc.app.data.local.ItemStatus
 import com.cinedisc.app.data.local.MediaType
 import com.cinedisc.app.data.repository.CollectionRepository
@@ -111,8 +112,12 @@ import com.cinedisc.app.ui.components.EmptyState
 import com.cinedisc.app.ui.components.Fmt
 import com.cinedisc.app.ui.components.FormatBadge
 import com.cinedisc.app.ui.components.PosterImage
+import com.cinedisc.app.ui.components.cinediscCardBorder
 import com.cinedisc.app.ui.navigation.ItemPrefill
 import com.cinedisc.app.ui.navigation.Routes
+import com.cinedisc.app.ui.theme.CinediscSpacing
+import com.cinedisc.app.ui.theme.LocalCinediscColors
+import com.cinedisc.app.ui.theme.tabular
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -304,80 +309,110 @@ fun ScanScreen(
     var cameraRef by remember { mutableStateOf<Camera?>(null) }
     var showManualDialog by remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Scan Barcode") },
-                actions = {
-                    if (hasPermission && cameraRef?.cameraInfo?.hasFlashUnit() == true) {
-                        IconButton(onClick = {
-                            val next = !torchEnabled
-                            torchEnabled = next
-                            cameraRef?.cameraControl?.enableTorch(next)
-                        }) {
-                            Icon(
-                                if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff,
-                                contentDescription = "Toggle flash",
-                            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (hasPermission) {
+            CameraPreviewWithScanner(
+                onBarcode = vm::onBarcodeDetected,
+                onCameraReady = { cameraRef = it },
+            )
+            ScannerReticleOverlay()
+
+            // Floating translucent chrome over full-bleed camera viewfinder
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = CinediscSpacing.lg, vertical = CinediscSpacing.md),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.52f),
+                    contentColor = Color.White,
+                    shape = MaterialTheme.shapes.extraLarge,
+                ) {
+                    Text(
+                        "Scan Barcode",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = CinediscSpacing.lg, vertical = CinediscSpacing.sm),
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+                    if (cameraRef?.cameraInfo?.hasFlashUnit() == true) {
+                        Surface(
+                            color = if (torchEnabled) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.52f),
+                            contentColor = if (torchEnabled) MaterialTheme.colorScheme.onPrimary else Color.White,
+                            shape = CircleShape,
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    val next = !torchEnabled
+                                    torchEnabled = next
+                                    cameraRef?.cameraControl?.enableTorch(next)
+                                },
+                            ) {
+                                Icon(
+                                    if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff,
+                                    contentDescription = "Toggle flash",
+                                )
+                            }
                         }
                     }
-                    TextButton(onClick = { showManualDialog = true }) {
-                        Icon(Icons.Default.Keyboard, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Type code")
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
-            if (hasPermission) {
-                CameraPreviewWithScanner(
-                    onBarcode = vm::onBarcodeDetected,
-                    onCameraReady = { cameraRef = it },
-                )
-                ScannerReticleOverlay()
-
-                Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 24.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.52f),
+                        contentColor = Color.White,
+                        shape = CircleShape,
                     ) {
-                        if (state.busy) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Text("Looking up barcode…", style = MaterialTheme.typography.bodyMedium)
-                        } else {
-                            Icon(Icons.Default.QrCodeScanner, null, Modifier.size(18.dp))
-                            Text("Point camera at a DVD or Blu-ray barcode", style = MaterialTheme.typography.bodyMedium)
+                        IconButton(onClick = { showManualDialog = true }) {
+                            Icon(Icons.Default.Keyboard, contentDescription = "Type barcode")
                         }
                     }
                 }
-            } else {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        EmptyState(
-                            icon = Icons.Default.QrCodeScanner,
-                            title = "Camera permission needed",
-                            message = "Allow camera access to scan UPC/EAN barcodes, or enter a barcode manually.",
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                                Text("Grant camera")
-                            }
-                            OutlinedButton(onClick = { showManualDialog = true }) {
-                                Text("Type barcode")
-                            }
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shape = MaterialTheme.shapes.extraLarge,
+                border = cinediscCardBorder(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = CinediscSpacing.xl, start = CinediscSpacing.lg, end = CinediscSpacing.lg),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = CinediscSpacing.lg, vertical = CinediscSpacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                ) {
+                    if (state.busy) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text("Looking up barcode…", style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        Icon(Icons.Default.QrCodeScanner, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text("Point camera at a DVD or Blu-ray barcode", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        } else {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    EmptyState(
+                        icon = Icons.Default.QrCodeScanner,
+                        title = "Camera permission needed",
+                        message = "Allow camera access to scan UPC/EAN barcodes, or enter a barcode manually.",
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md)) {
+                        Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
+                            Text("Grant camera")
+                        }
+                        OutlinedButton(onClick = { showManualDialog = true }) {
+                            Text("Type barcode")
                         }
                     }
                 }
@@ -512,27 +547,56 @@ private fun analyzeBarcodeFrame(
 
 @Composable
 private fun ScannerReticleOverlay() {
-    val borderColor = MaterialTheme.colorScheme.primary
-    Canvas(modifier = Modifier.fillMaxSize()) {
+    val accent = MaterialTheme.colorScheme.primary
+    val guideColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)
+    Canvas(
+        modifier = Modifier
+            .fillMaxSize()
+            // Required so BlendMode.Clear punches a genuine transparent hole on hardware layers.
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen),
+    ) {
         val boxW = size.width * 0.74f
         val boxH = boxW * 0.54f
         val left = (size.width - boxW) / 2f
         val top = (size.height - boxH) / 2f
-        drawRect(Color.Black.copy(alpha = 0.45f))
+        val right = left + boxW
+        val bottom = top + boxH
+        val radiusPx = 16.dp.toPx()
+        val arm = 28.dp.toPx()
+        val strokePx = 3.dp.toPx()
+
+        drawRect(Color.Black.copy(alpha = 0.48f))
         drawRoundRect(
             color = Color.Transparent,
             topLeft = Offset(left, top),
             size = Size(boxW, boxH),
-            cornerRadius = CornerRadius(24f, 24f),
+            cornerRadius = CornerRadius(radiusPx, radiusPx),
             blendMode = BlendMode.Clear,
         )
-        drawRoundRect(
-            color = borderColor,
-            topLeft = Offset(left, top),
-            size = Size(boxW, boxH),
-            cornerRadius = CornerRadius(24f, 24f),
-            style = Stroke(width = 5f),
+
+        // Subtle horizontal center laser guide
+        drawLine(
+            color = guideColor,
+            start = Offset(left + 16.dp.toPx(), top + boxH / 2f),
+            end = Offset(right - 16.dp.toPx(), top + boxH / 2f),
+            strokeWidth = 1.5.dp.toPx(),
+            cap = StrokeCap.Round,
         )
+
+        // Crisp corner L-brackets
+        val brackets = listOf(
+            Offset(left, top) to Offset(left + arm, top),
+            Offset(left, top) to Offset(left, top + arm),
+            Offset(right, top) to Offset(right - arm, top),
+            Offset(right, top) to Offset(right, top + arm),
+            Offset(left, bottom) to Offset(left + arm, bottom),
+            Offset(left, bottom) to Offset(left, bottom - arm),
+            Offset(right, bottom) to Offset(right - arm, bottom),
+            Offset(right, bottom) to Offset(right, bottom - arm),
+        )
+        brackets.forEach { (start, end) ->
+            drawLine(color = accent, start = start, end = end, strokeWidth = strokePx, cap = StrokeCap.Round)
+        }
     }
 }
 
@@ -583,31 +647,30 @@ private fun ScanOutcomeSheet(
     onSearchManually: (String?, ItemPrefill) -> Unit,
     onScanNext: () -> Unit,
 ) {
+    val semantic = LocalCinediscColors.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .navigationBarsPadding()
+            .padding(horizontal = CinediscSpacing.xl)
+            .padding(bottom = CinediscSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
     ) {
         when (outcome) {
             is ScanOutcome.AlreadyCollected -> {
                 val hasOwned = outcome.matches.any { it.second.status == ItemStatus.OWNED }
                 Surface(
-                    color = if (hasOwned) Color(0xFF1B5E20).copy(alpha = 0.14f) else MaterialTheme.colorScheme.tertiaryContainer,
-                    shape = RoundedCornerShape(12.dp),
+                    color = if (hasOwned) semantic.positiveContainer else MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = if (hasOwned) semantic.onPositiveContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(CinediscSpacing.lg),
+                        horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            if (hasOwned) Icons.Default.CheckCircle else Icons.Default.FavoriteBorder,
-                            null,
-                            tint = if (hasOwned) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
+                        Icon(if (hasOwned) Icons.Default.CheckCircle else Icons.Default.FavoriteBorder, null)
                         Column {
                             Text(
                                 if (hasOwned) "You already own this!" else "On your Wishlist",
@@ -616,32 +679,38 @@ private fun ScanOutcomeSheet(
                             )
                             Text(
                                 "Barcode ${outcome.barcode}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelMedium.tabular(),
                             )
                         }
                     }
                 }
 
                 outcome.matches.forEach { (title, item) ->
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Card(
+                        shape = MaterialTheme.shapes.medium,
+                        border = cinediscCardBorder(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) {
+                        Column(Modifier.padding(CinediscSpacing.md), verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 PosterImage(
                                     path = title?.posterPath,
                                     contentDescription = title?.title,
                                     mediaType = title?.mediaType ?: MediaType.MOVIE,
                                     size = "w185",
                                     modifier = Modifier.width(56.dp),
-                                    corner = 6.dp,
+                                    corner = 8.dp,
                                 )
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs)) {
                                     Text(
                                         title?.title ?: item.titleKey,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
                                         FormatBadge(item.format)
                                         item.edition?.let {
                                             Text(it, style = MaterialTheme.typography.bodySmall)
@@ -656,7 +725,7 @@ private fun ScanOutcomeSheet(
                                     }
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
                                 OutlinedButton(
                                     onClick = { onOpenTitle(item.titleKey) },
                                     modifier = Modifier.weight(1f),
@@ -669,7 +738,7 @@ private fun ScanOutcomeSheet(
                                         modifier = Modifier.weight(1f),
                                     ) {
                                         Icon(Icons.Default.Check, null, Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
+                                        Spacer(Modifier.width(CinediscSpacing.xs))
                                         Text("I bought it")
                                     }
                                 } else {
@@ -691,7 +760,11 @@ private fun ScanOutcomeSheet(
             }
 
             is ScanOutcome.Identified -> {
-                Text("Barcode ${outcome.barcode}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    "Barcode ${outcome.barcode}",
+                    style = MaterialTheme.typography.labelLarge.tabular(),
+                    color = MaterialTheme.colorScheme.primary,
+                )
                 outcome.rawTitle?.let {
                     Text(it, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
@@ -704,10 +777,13 @@ private fun ScanOutcomeSheet(
                         p.region?.let { add("Region $it") }
                     }
                     if (tags.isNotEmpty()) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
+                        ) {
                             tags.forEach { t ->
-                                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(6.dp)) {
-                                    Text(t, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.extraSmall) {
+                                    Text(t, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = CinediscSpacing.sm, vertical = CinediscSpacing.xs))
                                 }
                             }
                         }
@@ -717,12 +793,13 @@ private fun ScanOutcomeSheet(
                 if (otherCopies.isNotEmpty()) {
                     Surface(
                         color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = RoundedCornerShape(10.dp),
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
-                            modifier = Modifier.padding(10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(CinediscSpacing.md),
+                            horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Default.Info, null, Modifier.size(18.dp))
@@ -755,16 +832,17 @@ private fun ScanOutcomeSheet(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(minOf(outcome.candidates.size * 84, 240).dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                            .heightIn(max = 264.dp),
+                        verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
                     ) {
                         items(outcome.candidates, key = { it.key }) { hit ->
                             val isSelected = selectedCandidate?.key == hit.key
                             Card(
-                                border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                                shape = MaterialTheme.shapes.medium,
+                                border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else cinediscCardBorder(),
                                 colors = CardDefaults.cardColors(
                                     containerColor = if (isSelected) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
                                     } else {
                                         MaterialTheme.colorScheme.surfaceContainerLow
                                     },
@@ -774,8 +852,8 @@ private fun ScanOutcomeSheet(
                                     .clickable { onSelectCandidate(hit) },
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(CinediscSpacing.sm),
+                                    horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     RadioButton(selected = isSelected, onClick = { onSelectCandidate(hit) })
@@ -784,14 +862,14 @@ private fun ScanOutcomeSheet(
                                         contentDescription = hit.title,
                                         mediaType = hit.mediaType,
                                         size = "w185",
-                                        modifier = Modifier.width(42.dp),
-                                        corner = 4.dp,
+                                        modifier = Modifier.width(48.dp),
+                                        corner = 8.dp,
                                     )
                                     Column(Modifier.weight(1f)) {
                                         Text(hit.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
                                             listOfNotNull(hit.year?.toString(), if (hit.mediaType == MediaType.TV) "TV" else "Movie").joinToString(" · "),
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelSmall.tabular(),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -806,7 +884,7 @@ private fun ScanOutcomeSheet(
                 }
 
                 if (selectedCandidate != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md), modifier = Modifier.fillMaxWidth()) {
                         Button(
                             onClick = { onAdd(selectedCandidate, ItemStatus.OWNED, outcome.parsed) },
                             enabled = !preparing,
@@ -816,7 +894,7 @@ private fun ScanOutcomeSheet(
                                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             } else {
                                 Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(CinediscSpacing.optical))
                                 Text("Add to Library")
                             }
                         }
@@ -826,7 +904,7 @@ private fun ScanOutcomeSheet(
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(Icons.Default.FavoriteBorder, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(CinediscSpacing.optical))
                             Text("Wishlist")
                         }
                     }
@@ -837,28 +915,28 @@ private fun ScanOutcomeSheet(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Default.Search, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(CinediscSpacing.optical))
                     Text(if (outcome.candidates.isEmpty()) "Search TMDB manually" else "Wrong match? Search manually")
                 }
             }
 
             is ScanOutcome.Unknown -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error)
                     Column {
                         Text("Barcode not recognized", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Code: ${outcome.barcode}", style = MaterialTheme.typography.labelMedium)
+                        Text("Code: ${outcome.barcode}", style = MaterialTheme.typography.labelMedium.tabular())
                     }
                 }
                 Text(outcome.reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md), modifier = Modifier.fillMaxWidth()) {
                     Button(
                         onClick = { onSearchManually(null, ItemPrefill(barcode = outcome.barcode)) },
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Default.Search, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Search TMDB manually")
+                        Spacer(Modifier.width(CinediscSpacing.optical))
+                        Text("Search TMDB")
                     }
                     OutlinedButton(onClick = onScanNext) {
                         Text("Dismiss")
@@ -878,12 +956,12 @@ private fun ScanPriceEstimateBanner(
     if (!loading && estimate == null) return
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.small,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = CinediscSpacing.md, vertical = CinediscSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (loading) {
@@ -893,12 +971,12 @@ private fun ScanPriceEstimateBanner(
                 Column {
                     Text(
                         "Est. eBay used value: ${Fmt.money(estimate.median, currencySymbol)}",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.tabular(),
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         "Range ${Fmt.money(estimate.low, currencySymbol)}–${Fmt.money(estimate.high, currencySymbol)} · ${estimate.sampleCount} used listings",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

@@ -1,6 +1,7 @@
 package com.cinedisc.app.ui.edit
 
 import android.net.Uri
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,9 +12,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -26,12 +29,14 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +53,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -78,6 +84,10 @@ import com.cinedisc.app.data.settings.SettingsRepository
 import com.cinedisc.app.domain.TitleCleaner
 import com.cinedisc.app.ui.components.Fmt
 import com.cinedisc.app.ui.components.PosterImage
+import com.cinedisc.app.ui.components.cinediscCardBorder
+import com.cinedisc.app.ui.theme.CinediscSpacing
+import com.cinedisc.app.ui.theme.rememberWindowWidthTier
+import com.cinedisc.app.ui.theme.tabular
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -286,6 +296,7 @@ fun EditItemScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val f = state.form
     val title = state.title
+    val screenMargin = CinediscSpacing.screenMargin(rememberWindowWidthTier())
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -295,24 +306,24 @@ fun EditItemScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (f.isExisting) "Edit copy" else "Add copy") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+                title = { Text(if (f.isExisting) "Edit copy" else "Add copy", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
-                    if (f.isExisting) {
-                        IconButton(onClick = { showDeleteConfirm = true }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete copy")
-                        }
-                    }
-                    TextButton(
+                    FilledTonalButton(
                         onClick = { vm.save { nav.popBackStack() } },
                         enabled = f.initialized && f.titleKey.isNotBlank() && !f.saving,
+                        modifier = Modifier.padding(end = CinediscSpacing.sm),
                     ) {
                         Icon(Icons.Default.Check, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(CinediscSpacing.optical))
                         Text("Save")
                     }
                 },
@@ -326,314 +337,346 @@ fun EditItemScreen(
             return@Scaffold
         }
 
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            // Title header summary
-            if (title != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PosterImage(
-                            path = title.posterPath,
-                            contentDescription = title.title,
-                            mediaType = title.mediaType,
-                            modifier = Modifier.width(54.dp),
-                            corner = 6.dp,
-                        )
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(title.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            val sub = listOfNotNull(
-                                title.year?.toString(),
-                                if (title.mediaType == MediaType.TV) "TV Series" else "Movie",
-                            ).joinToString(" · ")
-                            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-
-            // Status
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Collection status", style = MaterialTheme.typography.titleSmall)
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    listOf(ItemStatus.OWNED to "In Library", ItemStatus.WISHLIST to "Wishlist").forEachIndexed { idx, (st, label) ->
-                        SegmentedButton(
-                            selected = f.status == st,
-                            onClick = { vm.update { copy(status = st) } },
-                            shape = SegmentedButtonDefaults.itemShape(idx, 2),
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 720.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = screenMargin, vertical = CinediscSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(CinediscSpacing.lg),
+            ) {
+                // Header: Title summary + Status toggle
+                Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.md)) {
+                    if (title != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = MaterialTheme.shapes.medium,
+                            border = cinediscCardBorder(),
                         ) {
-                            Text(label)
-                        }
-                    }
-                }
-            }
-
-            // Format
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Disc format", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    DiscFormat.entries.forEach { fmt ->
-                        FilterChip(
-                            selected = f.format == fmt,
-                            onClick = { vm.update { copy(format = fmt) } },
-                            label = { Text(fmt.label) },
-                        )
-                    }
-                }
-            }
-
-            // TV Seasons section
-            if (title?.mediaType == MediaType.TV) {
-                val seasonChoices = remember(state.seasons, title.seasonCount) {
-                    val fromTable = state.seasons.filter { it.seasonNumber > 0 }.map { it.seasonNumber to it.name }
-                    if (fromTable.isNotEmpty()) fromTable
-                    else (1..(title.seasonCount ?: 1)).map { it to "Season $it" }
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Seasons included", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    "Mark as a complete series box set or pick individual seasons.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Complete", style = MaterialTheme.typography.labelMedium)
-                                Switch(
-                                    checked = f.completeSeries,
-                                    onCheckedChange = { checked ->
-                                        vm.update { copy(completeSeries = checked) }
-                                    },
-                                )
-                            }
-                        }
-                        if (!f.completeSeries && seasonChoices.isNotEmpty()) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(CinediscSpacing.md),
+                                horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                seasonChoices.forEach { (num, name) ->
-                                    FilterChip(
-                                        selected = num in f.selectedSeasons,
-                                        onClick = { vm.toggleSeason(num) },
-                                        label = { Text(if (name.startsWith("Season", true)) name else "S$num: $name") },
-                                    )
+                                PosterImage(
+                                    path = title.posterPath,
+                                    contentDescription = title.title,
+                                    mediaType = title.mediaType,
+                                    modifier = Modifier.width(56.dp),
+                                    corner = 8.dp,
+                                )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs)) {
+                                    Text(title.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    val sub = listOfNotNull(
+                                        title.year?.toString(),
+                                        if (title.mediaType == MediaType.TV) "TV Series" else "Movie",
+                                    ).joinToString(" · ")
+                                    Text(sub, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
                     }
-                }
-            }
 
-            // Edition
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = f.edition,
-                    onValueChange = { v -> vm.update { copy(edition = v) } },
-                    label = { Text("Edition (optional)") },
-                    placeholder = { Text("e.g. SteelBook, Criterion Collection") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    editionSuggestions.forEach { suggestion ->
-                        SuggestionChip(
-                            onClick = { vm.update { copy(edition = suggestion) } },
-                            label = { Text(suggestion, style = MaterialTheme.typography.labelSmall) },
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        listOf(ItemStatus.OWNED to "In Library", ItemStatus.WISHLIST to "Wishlist").forEachIndexed { idx, (st, label) ->
+                            SegmentedButton(
+                                selected = f.status == st,
+                                onClick = { vm.update { copy(status = st) } },
+                                shape = SegmentedButtonDefaults.itemShape(idx, 2),
+                            ) { Text(label) }
+                        }
+                    }
+                }
+
+                // Card 1: Disc & Edition
+                EditSectionCard("Disc & Edition") {
+                    Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+                        Text("Disc format", style = MaterialTheme.typography.titleSmall)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
+                        ) {
+                            DiscFormat.entries.forEach { fmt ->
+                                FilterChip(
+                                    selected = f.format == fmt,
+                                    onClick = { vm.update { copy(format = fmt) } },
+                                    label = { Text(fmt.label) },
+                                )
+                            }
+                        }
+                    }
+
+                    if (title?.mediaType == MediaType.TV) {
+                        val seasonChoices = remember(state.seasons, title.seasonCount) {
+                            val fromTable = state.seasons.filter { it.seasonNumber > 0 }.map { it.seasonNumber to it.name }
+                            if (fromTable.isNotEmpty()) fromTable
+                            else (1..(title.seasonCount ?: 1)).map { it to "Season $it" }
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = MaterialTheme.shapes.small,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(CinediscSpacing.md),
+                                verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Seasons included", style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            "Complete series box set or individual seasons.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+                                        Text("Complete", style = MaterialTheme.typography.labelMedium)
+                                        Switch(
+                                            checked = f.completeSeries,
+                                            onCheckedChange = { checked -> vm.update { copy(completeSeries = checked) } },
+                                        )
+                                    }
+                                }
+                                if (!f.completeSeries && seasonChoices.isNotEmpty()) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                                        verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
+                                    ) {
+                                        seasonChoices.forEach { (num, name) ->
+                                            FilterChip(
+                                                selected = num in f.selectedSeasons,
+                                                onClick = { vm.toggleSeason(num) },
+                                                label = { Text(if (name.startsWith("Season", true)) name else "S$num: $name") },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs)) {
+                        OutlinedTextField(
+                            value = f.edition,
+                            onValueChange = { v -> vm.update { copy(edition = v) } },
+                            label = { Text("Edition (optional)") },
+                            placeholder = { Text("e.g. SteelBook, Criterion Collection") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xxs),
+                        ) {
+                            editionSuggestions.forEach { suggestion ->
+                                SuggestionChip(
+                                    onClick = { vm.update { copy(edition = suggestion) } },
+                                    label = { Text(suggestion, style = MaterialTheme.typography.labelSmall) },
+                                )
+                            }
+                        }
                     }
-                }
-            }
 
-            // Region + Disc count + Barcode
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = f.region,
-                    onValueChange = { v -> vm.update { copy(region = v) } },
-                    label = { Text("Region") },
-                    placeholder = { Text("Free / B / 2") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedTextField(
-                    value = f.discCount,
-                    onValueChange = { v -> vm.update { copy(discCount = v.filter(Char::isDigit)) } },
-                    label = { Text("Discs") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(0.7f),
-                )
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                regionSuggestions.forEach { r ->
-                    FilterChip(
-                        selected = f.region.equals(r, ignoreCase = true),
-                        onClick = { vm.update { copy(region = if (region.equals(r, true)) "" else r) } },
-                        label = { Text("Region $r", style = MaterialTheme.typography.labelSmall) },
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = f.barcode,
-                onValueChange = { v -> vm.update { copy(barcode = v) } },
-                label = { Text("Barcode (UPC / EAN)") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            // Condition
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Condition", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    DiscCondition.entries.forEach { cond ->
-                        FilterChip(
-                            selected = f.condition == cond,
-                            onClick = { vm.update { copy(condition = if (condition == cond) null else cond) } },
-                            label = { Text(cond.label) },
-                        )
-                    }
-                }
-            }
-
-            // Price & Purchase Date
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = f.price,
-                    onValueChange = { v -> vm.update { copy(price = v) } },
-                    label = { Text("Price (${state.currency})") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedButton(
-                    onClick = { showDatePicker = true },
-                    modifier = Modifier.weight(1.2f).height(56.dp),
-                ) {
-                    Icon(Icons.Default.CalendarToday, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (f.purchaseDate != null) Fmt.date(f.purchaseDate) else "Purchase date")
-                }
-                if (f.purchaseDate != null) {
-                    IconButton(onClick = { vm.update { copy(purchaseDate = null) } }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear date")
-                    }
-                }
-            }
-
-            if (f.status == ItemStatus.OWNED) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(
-                        value = f.location,
-                        onValueChange = { v -> vm.update { copy(location = v) } },
-                        label = { Text("Shelf / storage location") },
-                        placeholder = { Text("e.g. Living room shelf A2") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        state.shelfNames.forEach { shelf ->
-                            FilterChip(
-                                selected = f.location.trim() == shelf,
-                                onClick = {
-                                    vm.update { copy(location = if (location.trim() == shelf) "" else shelf) }
-                                },
-                                label = { Text(shelf, style = MaterialTheme.typography.labelSmall) },
+                    Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md)) {
+                            OutlinedTextField(
+                                value = f.region,
+                                onValueChange = { v -> vm.update { copy(region = v) } },
+                                label = { Text("Region") },
+                                placeholder = { Text("Free / B / 2") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedTextField(
+                                value = f.discCount,
+                                onValueChange = { v -> vm.update { copy(discCount = v.filter(Char::isDigit)) } },
+                                label = { Text("Discs") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(0.75f),
                             )
                         }
-                        AssistChip(
-                            onClick = { showNewShelfDialog = true },
-                            label = { Text("New shelf", style = MaterialTheme.typography.labelSmall) },
-                            leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(16.dp)) },
-                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xxs),
+                        ) {
+                            regionSuggestions.forEach { r ->
+                                FilterChip(
+                                    selected = f.region.equals(r, ignoreCase = true),
+                                    onClick = { vm.update { copy(region = if (region.equals(r, true)) "" else r) } },
+                                    label = { Text("Region $r", style = MaterialTheme.typography.labelSmall) },
+                                )
+                            }
+                        }
                     }
-                }
-            }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Custom tags", style = MaterialTheme.typography.titleSmall)
-                val availableTags = remember(state.tagNames, f.selectedTags) {
-                    (state.tagNames + f.selectedTags).distinct().sortedBy { it.lowercase() }
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    availableTags.forEach { tag ->
-                        FilterChip(
-                            selected = tag in f.selectedTags,
-                            onClick = { vm.toggleTag(tag) },
-                            label = { Text("#$tag", style = MaterialTheme.typography.labelSmall) },
-                        )
-                    }
-                    AssistChip(
-                        onClick = { showNewTagDialog = true },
-                        label = { Text("New tag", style = MaterialTheme.typography.labelSmall) },
-                        leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(16.dp)) },
+                    OutlinedTextField(
+                        value = f.barcode,
+                        onValueChange = { v -> vm.update { copy(barcode = v) } },
+                        label = { Text("Barcode (UPC / EAN)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
-            }
 
-            OutlinedTextField(
-                value = f.notes,
-                onValueChange = { v -> vm.update { copy(notes = v) } },
-                label = { Text("Notes") },
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth(),
-            )
+                // Card 2: Purchase & Condition
+                EditSectionCard("Purchase & Condition") {
+                    Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.sm)) {
+                        Text("Condition", style = MaterialTheme.typography.titleSmall)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
+                        ) {
+                            DiscCondition.entries.forEach { cond ->
+                                FilterChip(
+                                    selected = f.condition == cond,
+                                    onClick = { vm.update { copy(condition = if (condition == cond) null else cond) } },
+                                    label = { Text(cond.label) },
+                                )
+                            }
+                        }
+                    }
 
-            Button(
-                onClick = { vm.save { nav.popBackStack() } },
-                enabled = !f.saving && f.titleKey.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (f.isExisting) "Save changes" else "Add to ${if (f.status == ItemStatus.OWNED) "Library" else "Wishlist"}")
-            }
-
-            if (f.isExisting) {
-                OutlinedButton(
-                    onClick = { showDeleteConfirm = true },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Default.Delete, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Delete copy")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        OutlinedTextField(
+                            value = f.price,
+                            onValueChange = { v -> vm.update { copy(price = v) } },
+                            label = { Text("Price (${state.currency})") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(0.9f),
+                        )
+                        // Read-only OutlinedTextField with clickable overlay so floating labels align identically.
+                        Box(modifier = Modifier.weight(1.2f)) {
+                            OutlinedTextField(
+                                value = if (f.purchaseDate != null) Fmt.date(f.purchaseDate) else "",
+                                onValueChange = {},
+                                readOnly = true,
+                                singleLine = true,
+                                label = { Text("Purchase date") },
+                                placeholder = { Text("Pick date") },
+                                trailingIcon = {
+                                    if (f.purchaseDate != null) {
+                                        IconButton(onClick = { vm.update { copy(purchaseDate = null) } }) {
+                                            Icon(Icons.Default.Clear, contentDescription = "Clear date")
+                                        }
+                                    } else {
+                                        Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .padding(end = if (f.purchaseDate != null) CinediscSpacing.xxxl else 0.dp)
+                                    .clickable { showDatePicker = true },
+                            )
+                        }
+                    }
                 }
-            }
 
-            Spacer(Modifier.height(16.dp))
+                // Card 3: Organization & Notes
+                EditSectionCard("Organization & Notes") {
+                    if (f.status == ItemStatus.OWNED) {
+                        Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs)) {
+                            OutlinedTextField(
+                                value = f.location,
+                                onValueChange = { v -> vm.update { copy(location = v) } },
+                                label = { Text("Shelf / storage location") },
+                                placeholder = { Text("e.g. Living room shelf A2") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xxs),
+                            ) {
+                                state.shelfNames.forEach { shelf ->
+                                    FilterChip(
+                                        selected = f.location.trim() == shelf,
+                                        onClick = {
+                                            vm.update { copy(location = if (location.trim() == shelf) "" else shelf) }
+                                        },
+                                        label = { Text(shelf, style = MaterialTheme.typography.labelSmall) },
+                                    )
+                                }
+                                AssistChip(
+                                    onClick = { showNewShelfDialog = true },
+                                    label = { Text("New shelf", style = MaterialTheme.typography.labelSmall) },
+                                    leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(16.dp)) },
+                                )
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs)) {
+                        Text("Custom tags", style = MaterialTheme.typography.titleSmall)
+                        val availableTags = remember(state.tagNames, f.selectedTags) {
+                            (state.tagNames + f.selectedTags).distinct().sortedBy { it.lowercase() }
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xxs),
+                        ) {
+                            availableTags.forEach { tag ->
+                                FilterChip(
+                                    selected = tag in f.selectedTags,
+                                    onClick = { vm.toggleTag(tag) },
+                                    label = { Text("#$tag", style = MaterialTheme.typography.labelSmall) },
+                                )
+                            }
+                            AssistChip(
+                                onClick = { showNewTagDialog = true },
+                                label = { Text("New tag", style = MaterialTheme.typography.labelSmall) },
+                                leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(16.dp)) },
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = f.notes,
+                        onValueChange = { v -> vm.update { copy(notes = v) } },
+                        label = { Text("Notes") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                if (f.isExisting) {
+                    OutlinedButton(
+                        onClick = { showDeleteConfirm = true },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.Delete, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(CinediscSpacing.sm))
+                        Text("Delete copy")
+                    }
+                }
+
+                Spacer(Modifier.height(CinediscSpacing.sm))
+            }
         }
     }
 
@@ -731,5 +774,26 @@ fun EditItemScreen(
                 TextButton(onClick = { showNewTagDialog = false }) { Text("Cancel") }
             },
         )
+    }
+}
+
+@Composable
+private fun EditSectionCard(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        border = cinediscCardBorder(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(
+            modifier = Modifier.padding(CinediscSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            content()
+        }
     }
 }

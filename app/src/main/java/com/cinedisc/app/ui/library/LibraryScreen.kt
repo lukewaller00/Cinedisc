@@ -21,7 +21,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -53,7 +55,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,13 +64,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -95,8 +98,12 @@ import com.cinedisc.app.ui.components.EmptyState
 import com.cinedisc.app.ui.components.Fmt
 import com.cinedisc.app.ui.components.FormatBadge
 import com.cinedisc.app.ui.components.PosterImage
+import com.cinedisc.app.ui.components.cinediscCardBorder
 import com.cinedisc.app.ui.navigation.Routes
+import com.cinedisc.app.ui.theme.CinediscSpacing
 import com.cinedisc.app.ui.theme.RatingColors
+import com.cinedisc.app.ui.theme.rememberWindowWidthTier
+import com.cinedisc.app.ui.theme.tabular
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,6 +114,8 @@ fun LibraryScreen(
 ) {
     LaunchedEffect(status) { vm.init(status) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val widthTier = rememberWindowWidthTier()
+    val screenMargin = CinediscSpacing.screenMargin(widthTier)
 
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -123,6 +132,10 @@ fun LibraryScreen(
     var deleteGroupTarget by remember { mutableStateOf<String?>(null) }
     var assignGroupTarget by remember { mutableStateOf<String?>(null) }
 
+    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
+    val shelfListState = rememberLazyListState()
+
     val f = state.filters
     val isLibrary = status == ItemStatus.OWNED
     val effectiveViewMode = when {
@@ -130,14 +143,27 @@ fun LibraryScreen(
         state.viewMode == LibraryViewMode.LIST -> LibraryViewMode.LIST
         else -> LibraryViewMode.GRID
     }
+    val fabExpanded by remember(effectiveViewMode) {
+        derivedStateOf {
+            when (effectiveViewMode) {
+                LibraryViewMode.GRID -> gridState.firstVisibleItemIndex == 0
+                LibraryViewMode.LIST -> listState.firstVisibleItemIndex == 0
+                LibraryViewMode.SHELVES -> shelfListState.firstVisibleItemIndex == 0
+            }
+        }
+    }
     val titleText = if (isLibrary) "Library" else "Wishlist"
 
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
                 title = {
                     Column {
-                        Text(titleText)
+                        Text(titleText, style = MaterialTheme.typography.titleLarge)
                         if (state.totalTitles > 0) {
                             val shownSuffix = if (f.hasActiveFilters || f.query.isNotBlank()) {
                                 " · ${state.entries.size} shown"
@@ -146,7 +172,7 @@ fun LibraryScreen(
                             }
                             Text(
                                 "${state.totalTitles} titles · ${state.totalCopies} copies$shownSuffix",
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -162,7 +188,7 @@ fun LibraryScreen(
                     IconButton(onClick = { showFullFilterSheet = true }) {
                         BadgedBox(badge = {
                             if (f.hasActiveFilters) {
-                                Badge { Text("${f.activeFilterCount}") }
+                                Badge { Text("${f.activeFilterCount}", style = MaterialTheme.typography.labelSmall.tabular()) }
                             }
                         }) {
                             Icon(Icons.Default.FilterList, contentDescription = "Filters")
@@ -186,48 +212,28 @@ fun LibraryScreen(
                             }
                         }
                     }
-                    IconButton(onClick = {
-                        if (isLibrary) {
-                            val modes = LibraryViewMode.entries
-                            vm.setViewMode(modes[(effectiveViewMode.ordinal + 1) % modes.size])
-                        } else {
+                    if (!isLibrary) {
+                        IconButton(onClick = {
                             vm.setViewMode(
                                 if (effectiveViewMode == LibraryViewMode.GRID) LibraryViewMode.LIST else LibraryViewMode.GRID,
                             )
+                        }) {
+                            Icon(
+                                if (effectiveViewMode == LibraryViewMode.GRID) Icons.AutoMirrored.Outlined.ViewList else Icons.Default.GridView,
+                                contentDescription = "Toggle layout",
+                            )
                         }
-                    }) {
-                        Icon(
-                            if (isLibrary) {
-                                when (effectiveViewMode) {
-                                    LibraryViewMode.GRID -> Icons.Default.GridView
-                                    LibraryViewMode.LIST -> Icons.AutoMirrored.Outlined.ViewList
-                                    LibraryViewMode.SHELVES -> Icons.Outlined.ViewAgenda
-                                }
-                            } else {
-                                if (effectiveViewMode == LibraryViewMode.GRID) Icons.AutoMirrored.Outlined.ViewList else Icons.Default.GridView
-                            },
-                            contentDescription = if (isLibrary) "Cycle layout" else "Toggle layout",
-                        )
                     }
                 },
             )
         },
         floatingActionButton = {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SmallFloatingActionButton(
-                    onClick = { nav.navigate(Routes.SCAN) },
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    elevation = FloatingActionButtonDefaults.elevation(),
-                ) {
-                    Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan barcode")
-                }
-                ExtendedFloatingActionButton(
-                    onClick = { nav.navigate(Routes.search(status)) },
-                    icon = { Icon(Icons.Default.Add, null) },
-                    text = { Text("Add title") },
-                )
-            }
+            ExtendedFloatingActionButton(
+                onClick = { nav.navigate(Routes.search(status)) },
+                expanded = fabExpanded,
+                icon = { Icon(Icons.Default.Add, null) },
+                text = { Text("Add title") },
+            )
         },
     ) { padding ->
         Column(
@@ -246,6 +252,7 @@ fun LibraryScreen(
                         )
                     },
                     singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = {
                         if (f.query.isNotEmpty()) {
@@ -256,7 +263,7 @@ fun LibraryScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = screenMargin, vertical = CinediscSpacing.xs),
                 )
             }
 
@@ -266,7 +273,7 @@ fun LibraryScreen(
                     onSelect = vm::setViewMode,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = screenMargin, vertical = CinediscSpacing.sm),
                 )
             }
 
@@ -274,6 +281,7 @@ fun LibraryScreen(
                 QuickFilterStrip(
                     state = state,
                     vm = vm,
+                    horizontalPadding = screenMargin,
                     includeShelves = isLibrary,
                     onOpenDirectorSheet = { showDirectorSheet = true },
                     onOpenGenreSheet = { showGenreSheet = true },
@@ -302,15 +310,15 @@ fun LibraryScreen(
                                     "Save movies and TV series you plan to buy later."
                                 },
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md)) {
                                 Button(onClick = { nav.navigate(Routes.SCAN) }) {
                                     Icon(Icons.Default.QrCodeScanner, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
+                                    Spacer(Modifier.width(CinediscSpacing.sm))
                                     Text("Scan barcode")
                                 }
                                 OutlinedButton(onClick = { nav.navigate(Routes.search(status)) }) {
                                     Icon(Icons.Default.Search, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
+                                    Spacer(Modifier.width(CinediscSpacing.sm))
                                     Text("Search TMDB")
                                 }
                             }
@@ -330,6 +338,8 @@ fun LibraryScreen(
                         BookshelfView(
                             state = state,
                             status = status,
+                            listState = shelfListState,
+                            screenMargin = screenMargin,
                             onSetGroupMode = vm::setGroupMode,
                             onCreateGroup = { showCreateGroupDialog = true },
                             onOpenTitle = { key -> nav.navigate(Routes.title(key)) },
@@ -358,10 +368,16 @@ fun LibraryScreen(
                 }
                 effectiveViewMode == LibraryViewMode.GRID -> {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(115.dp),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        state = gridState,
+                        columns = GridCells.Adaptive(CinediscSpacing.gridMinCell(widthTier)),
+                        contentPadding = PaddingValues(
+                            start = screenMargin,
+                            end = screenMargin,
+                            top = CinediscSpacing.sm,
+                            bottom = CinediscSpacing.bottomClearance,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(CinediscSpacing.lg),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(state.entries, key = { it.title.key }) { twi ->
@@ -375,8 +391,14 @@ fun LibraryScreen(
                 }
                 else -> {
                     LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        state = listState,
+                        contentPadding = PaddingValues(
+                            start = screenMargin,
+                            end = screenMargin,
+                            top = CinediscSpacing.sm,
+                            bottom = CinediscSpacing.bottomClearance,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(state.entries, key = { it.title.key }) { twi ->
@@ -587,6 +609,7 @@ private fun ViewModeBar(
 private fun QuickFilterStrip(
     state: LibraryUiState,
     vm: LibraryViewModel,
+    horizontalPadding: androidx.compose.ui.unit.Dp,
     includeShelves: Boolean,
     onOpenDirectorSheet: () -> Unit,
     onOpenGenreSheet: () -> Unit,
@@ -600,8 +623,8 @@ private fun QuickFilterStrip(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = horizontalPadding, vertical = CinediscSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (f.hasActiveFilters) {
@@ -617,15 +640,6 @@ private fun QuickFilterStrip(
                 selected = f.director != null,
                 onClick = onOpenDirectorSheet,
                 label = { Text(f.director?.let { "Dir: $it" } ?: "Director") },
-                trailingIcon = f.director?.let {
-                    {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Clear director",
-                            modifier = Modifier.size(16.dp).clickable { vm.setDirector(null) },
-                        )
-                    }
-                },
             )
         }
 
@@ -639,15 +653,6 @@ private fun QuickFilterStrip(
                 selected = f.genres.isNotEmpty(),
                 onClick = onOpenGenreSheet,
                 label = { Text(genreLabel) },
-                trailingIcon = if (f.genres.isNotEmpty()) {
-                    {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Clear genres",
-                            modifier = Modifier.size(16.dp).clickable { vm.clearGenres() },
-                        )
-                    }
-                } else null,
             )
         }
 
@@ -660,15 +665,6 @@ private fun QuickFilterStrip(
             selected = f.customTags.isNotEmpty(),
             onClick = onOpenCustomTagSheet,
             label = { Text(customTagLabel) },
-            trailingIcon = if (f.customTags.isNotEmpty()) {
-                {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = "Clear custom tags",
-                        modifier = Modifier.size(16.dp).clickable { vm.clearCustomTags() },
-                    )
-                }
-            } else null,
         )
 
         val ratingActive = f.minRating != null || f.minRtScore != null || f.certification != null
@@ -681,19 +677,6 @@ private fun QuickFilterStrip(
             selected = ratingActive,
             onClick = onOpenRatingSheet,
             label = { Text(ratingLabel) },
-            trailingIcon = if (ratingActive) {
-                {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = "Clear rating",
-                        modifier = Modifier.size(16.dp).clickable {
-                            vm.setMinRating(null)
-                            vm.setMinRtScore(null)
-                            vm.setCertification(null)
-                        },
-                    )
-                }
-            } else null,
         )
 
         if (includeShelves) {
@@ -706,15 +689,6 @@ private fun QuickFilterStrip(
                 selected = f.shelf != null,
                 onClick = onOpenShelfSheet,
                 label = { Text(shelfLabel) },
-                trailingIcon = f.shelf?.let {
-                    {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Clear shelf",
-                            modifier = Modifier.size(16.dp).clickable { vm.setShelf(null) },
-                        )
-                    }
-                },
             )
         }
 
@@ -723,15 +697,6 @@ private fun QuickFilterStrip(
                 selected = f.decade != null,
                 onClick = onOpenDecadeSheet,
                 label = { Text(f.decade?.let { "${it}s" } ?: "Decade") },
-                trailingIcon = f.decade?.let {
-                    {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Clear decade",
-                            modifier = Modifier.size(16.dp).clickable { vm.setDecade(null) },
-                        )
-                    }
-                },
             )
         }
 
@@ -784,7 +749,7 @@ private fun LibraryGridItem(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick),
     ) {
         Box {
@@ -793,39 +758,41 @@ private fun LibraryGridItem(
                 contentDescription = twi.title.title,
                 mediaType = twi.title.mediaType,
                 modifier = Modifier.fillMaxWidth(),
+                corner = 12.dp,
             )
             if (primary != null) {
                 FormatBadge(
                     format = primary.format,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(6.dp),
+                        .padding(CinediscSpacing.sm),
                 )
             }
             if (copies.size > 1) {
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    shape = RoundedCornerShape(6.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp),
+                        .padding(CinediscSpacing.sm),
                 ) {
                     Text(
                         "×${copies.size}",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = CinediscSpacing.optical, vertical = CinediscSpacing.xxs),
                     )
                 }
             }
             if (seasonSummary.isNotBlank()) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                    shape = RoundedCornerShape(6.dp),
+                    color = Color.Black.copy(alpha = 0.72f),
+                    contentColor = Color.White,
+                    shape = MaterialTheme.shapes.extraSmall,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(6.dp),
+                        .padding(CinediscSpacing.sm),
                 ) {
                     Text(
                         seasonSummary,
@@ -833,32 +800,49 @@ private fun LibraryGridItem(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = CinediscSpacing.optical, vertical = CinediscSpacing.xxs),
                     )
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(CinediscSpacing.sm))
         Text(
             twi.title.title,
             style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        val meta = buildList {
+        val rating = twi.title.imdbRating
+        val metaPrefix = buildList {
             twi.title.year?.let { add(it.toString()) }
             if (twi.title.mediaType == MediaType.TV) add("TV")
-            twi.title.imdbRating?.let { add("★ ${"%.1f".format(it)}") }
         }.joinToString(" · ")
-        if (meta.isNotEmpty()) {
-            Text(
-                meta,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        if (metaPrefix.isNotEmpty() || rating != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
+            ) {
+                if (metaPrefix.isNotEmpty()) {
+                    Text(
+                        metaPrefix,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                if (rating != null) {
+                    if (metaPrefix.isNotEmpty()) {
+                        Text("·", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Default.Star, null, tint = RatingColors.imdb, modifier = Modifier.size(12.dp))
+                    Text(
+                        "%.1f".format(rating),
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }
@@ -876,22 +860,24 @@ private fun LibraryListItem(
 
     Card(
         onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        border = cinediscCardBorder(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(CinediscSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.md),
         ) {
             PosterImage(
                 path = t.posterPath,
                 contentDescription = t.title,
                 mediaType = t.mediaType,
-                modifier = Modifier.width(74.dp),
+                modifier = Modifier.width(72.dp),
                 corner = 8.dp,
             )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs)) {
                 Text(
                     t.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -909,7 +895,7 @@ private fun LibraryListItem(
                     }
                     t.certification?.takeIf { it.isNotBlank() }?.let { add(it) }
                 }.joinToString(" · ")
-                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(sub, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 t.directors?.takeIf { it.isNotBlank() }?.let {
                     Text(
@@ -922,38 +908,38 @@ private fun LibraryListItem(
                 }
 
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.optical),
+                    verticalArrangement = Arrangement.spacedBy(CinediscSpacing.xs),
                 ) {
                     copies.distinctBy { it.format }.forEach { FormatBadge(it.format) }
                     if (t.mediaType == MediaType.TV) {
                         val s = summarizeCopiesSeasons(copies)
                         if (s.isNotBlank()) {
-                            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(4.dp)) {
-                                Text(s, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.extraSmall) {
+                                Text(s, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = CinediscSpacing.optical, vertical = CinediscSpacing.xxs))
                             }
                         }
                     }
                     if (status == ItemStatus.OWNED) {
                         copies.mapNotNull { it.location?.trim()?.takeIf(String::isNotBlank) }.distinct().take(2).forEach { shelf ->
-                            Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(4.dp)) {
-                                Text(shelf, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                            Surface(color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer, shape = MaterialTheme.shapes.extraSmall) {
+                                Text(shelf, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = CinediscSpacing.optical, vertical = CinediscSpacing.xxs))
                             }
                         }
                     }
-                    copies.flatMap { it.tagList }.distinct().take(3).forEach { tag ->
-                        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(4.dp)) {
-                            Text("#$tag", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                    copies.flatMap { it.tagList }.distinct().take(2).forEach { tag ->
+                        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.extraSmall) {
+                            Text("#$tag", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = CinediscSpacing.optical, vertical = CinediscSpacing.xxs))
                         }
                     }
                     copies.mapNotNull { it.edition?.takeIf(String::isNotBlank) }.distinct().take(2).forEach { ed ->
-                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(4.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.extraSmall) {
                             Text(
                                 ed,
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = CinediscSpacing.optical, vertical = CinediscSpacing.xxs),
                             )
                         }
                     }
@@ -964,18 +950,18 @@ private fun LibraryListItem(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(CinediscSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
                         t.imdbRating?.let {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Star, null, tint = RatingColors.imdb, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(2.dp))
-                                Text("IMDb ${"%.1f".format(it)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                                Spacer(Modifier.width(CinediscSpacing.xs))
+                                Text("IMDb ${"%.1f".format(it)}", style = MaterialTheme.typography.labelMedium.tabular(), fontWeight = FontWeight.Medium)
                             }
                         }
                         t.tmdbRating?.let {
                             Text(
                                 "TMDB ${"%.1f".format(it)}",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -983,11 +969,10 @@ private fun LibraryListItem(
                     if (status == ItemStatus.WISHLIST && copies.isNotEmpty()) {
                         FilledTonalButton(
                             onClick = { onMarkOwned(copies.first().id) },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp),
+                            contentPadding = PaddingValues(horizontal = CinediscSpacing.lg, vertical = CinediscSpacing.sm),
                         ) {
                             Icon(Icons.Default.Check, null, Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(CinediscSpacing.xs))
                             Text("Bought", style = MaterialTheme.typography.labelMedium)
                         }
                     }
